@@ -73,6 +73,12 @@ export interface components {
              * Format: uuid
              */
             request_id: string;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
         };
         /** AdminMappingRequest */
         AdminMappingRequest: {
@@ -136,6 +142,12 @@ export interface components {
              * Format: uuid
              */
             request_id: string;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
         };
         /** AdminPreapprovalRequest */
         AdminPreapprovalRequest: {
@@ -376,6 +388,12 @@ export interface components {
              * Format: uuid
              */
             request_id: string;
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
         };
         /** AdminSettingsRequest */
         AdminSettingsRequest: {

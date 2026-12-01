@@ -44,6 +44,8 @@ export type ProxyDependencies = {
 
 /** Last renewal time per login. Module scope, because the proxy is built for each request. */
 const renewed = new Map<string, number>();
+// One renewal at a time per login. Parallel requests share it, so they never race each other.
+const renewing = new Map<string, Promise<boolean>>();
 
 const SAFE_HEADERS = { "cache-control": "no-store", "content-type": "application/json", "x-content-type-options": "nosniff" };
 
@@ -84,12 +86,20 @@ export function createBackendProxy(dependencies: ProxyDependencies) {
   const now = dependencies.now ?? (() => Math.floor(Date.now() / 1000));
 
   async function ensureLease(binding: Binding, time: number): Promise<boolean> {
-    const last = renewed.get(binding.login_session_id);
+    const id = binding.login_session_id;
+    const last = renewed.get(id);
     if (last !== undefined && time - last < RENEW_AFTER_SECONDS) return true;
-    try { await dependencies.renew(binding, time); } catch { return false; }
-    if (renewed.size >= MAX_TRACKED_LOGINS) renewed.delete(renewed.keys().next().value as string);
-    renewed.set(binding.login_session_id, time);
-    return true;
+    const pending = renewing.get(id);
+    if (pending) return pending;
+    const attempt = (async () => {
+      try { await dependencies.renew(binding, time); } catch { return false; }
+      if (renewed.size >= MAX_TRACKED_LOGINS) renewed.delete(renewed.keys().next().value as string);
+      renewed.set(id, time);
+      return true;
+    })();
+    if (renewing.size >= MAX_TRACKED_LOGINS) renewing.delete(renewing.keys().next().value as string);
+    renewing.set(id, attempt);
+    try { return await attempt; } finally { if (renewing.get(id) === attempt) renewing.delete(id); }
   }
 
   async function forward(request: Request, route: ProxyRoute, backendPath: string, search: string, binding: Binding, time: number): Promise<Response> {

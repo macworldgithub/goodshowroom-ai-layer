@@ -84,6 +84,15 @@ describe("server-session injection and identity", () => {
     expect(calls(seen)).toHaveLength(2);
   });
 
+  it("shares one lease renewal between parallel requests", async () => {
+    const seen = backend();
+    const { cookie } = await login();
+    const responses = await Promise.all([1, 2, 3].map(() => call("/api/v1/me", { headers: { cookie } })));
+    expect(responses.map((response) => response.status)).toEqual([200, 200, 200]);
+    expect(seen.filter((item) => item.url.endsWith("/internal/login/renew"))).toHaveLength(1);
+    expect(calls(seen)).toHaveLength(3);
+  });
+
   it("denies requests without a verified session before calling the backend", async () => {
     const seen = backend();
     const { cookie } = await login();

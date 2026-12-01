@@ -18,6 +18,8 @@ export function makeAuthOptions(settings: { clientId: string; clientSecret: stri
     session: { strategy: "jwt", maxAge: lifetime },
     jwt: { maxAge: lifetime },
     debug: false,
+    // Sign-in and its errors use the app home page. It shows a fixed message per error code.
+    pages: { signIn: "/", error: "/" },
     logger: authLogger,
     callbacks: {
       async signIn({ account, profile }) {

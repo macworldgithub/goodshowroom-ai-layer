@@ -2,6 +2,7 @@
 import { visit } from "jsonc-parser";
 import * as validators from "./generated/validators.cjs";
 import meta from "./generated/contract-meta.json";
+import { hasMessageText } from "./message-limits";
 import type { components } from "./generated/api-types";
 
 type Schemas = components["schemas"];
@@ -9,7 +10,7 @@ type ContractMap = Pick<Schemas,
   "CreateChatRequest" | "TurnRequest" | "ChatResultEnvelope" | "ErrorEnvelope" | "OwnAccessEnvelope" | "OwnRequestEnvelope" |
   "AdminDecisionRequest" | "AdminPreapprovalRequest" | "AdminRevokeRequest" | "AdminMutationEnvelope" | "AdminRequestPageEnvelope" |
   "AdminRoleCreateRequest" | "AdminRoleUpdateRequest" | "AdminUserAccessUpdateRequest" | "AdminRoleMutationEnvelope" | "AdminUserAccessMutationEnvelope" |
-  "AdminRolePageEnvelope" | "AdminUserPageEnvelope"
+  "AdminRolePageEnvelope" | "AdminUserPageEnvelope" | "AdminOptionsEnvelope"
 >;
 export type ContractName = keyof ContractMap;
 export type { components } from "./generated/api-types";
@@ -146,7 +147,7 @@ export function parseApiContract<K extends ContractName>(name: K, raw: string, h
     if (name === "TurnRequest") {
       const request = decoded as Schemas["TurnRequest"];
       // Match Python str.strip rather than JavaScript's different trim set.
-      if (!/[^\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]/u.test(request.message)) invalid();
+      if (!hasMessageText(request.message)) invalid();
     } else if (name === "ChatResultEnvelope") {
       const data = (decoded as Schemas["ChatResultEnvelope"]).data;
       if (data.persistence !== (data.mode === "saved" ? "committed" : "not_saved")
@@ -173,6 +174,8 @@ export function parseApiContract<K extends ContractName>(name: K, raw: string, h
     } else if (name === "AdminRoleMutationEnvelope") {
       if (httpStatus !== undefined && httpStatus !== 200 && httpStatus !== 201) invalid();
     } else if (name === "AdminUserAccessMutationEnvelope" || name === "AdminRolePageEnvelope" || name === "AdminUserPageEnvelope") {
+      if (httpStatus !== undefined && httpStatus !== 200) invalid();
+    } else if (name === "AdminOptionsEnvelope") {
       if (httpStatus !== undefined && httpStatus !== 200) invalid();
     } else if (name === "OwnRequestEnvelope") {
       if (httpStatus !== undefined && httpStatus !== 200 && httpStatus !== 201) invalid();

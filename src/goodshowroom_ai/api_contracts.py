@@ -644,6 +644,7 @@ class AdminOptionsData(Contract):
 
 
 class AdminOptionsEnvelope(CreateChatRequest):
+    schema_version: Literal[1] = 1
     data: AdminOptionsData
 
 
@@ -662,6 +663,7 @@ class AdminMappingData(Contract):
 
 
 class AdminMappingEnvelope(CreateChatRequest):
+    schema_version: Literal[1] = 1
     data: AdminMappingData
 
 
@@ -701,6 +703,7 @@ class AdminSettingsData(Contract):
 
 
 class AdminSettingsEnvelope(CreateChatRequest):
+    schema_version: Literal[1] = 1
     data: AdminSettingsData
 
 

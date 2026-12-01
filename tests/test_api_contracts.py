@@ -931,3 +931,22 @@ def test_admin_role_and_user_pages_and_mutations_round_trip():
     )
     assert len(parsed_user_page.data.items) == 1
     assert parsed_user_page.data.items[0].email == "user@example.test"
+
+
+def test_admin_configuration_envelopes_carry_schema_version():
+    """The Next.js proxy refuses any reply without schema_version 1."""
+    from goodshowroom_ai import api_contracts as contracts
+
+    schemas = json.loads(
+        (Path(__file__).parents[1] / "contracts" / "openapi.json").read_text(
+            encoding="utf-8"
+        )
+    )["components"]["schemas"]
+    for name in (
+        "AdminOptionsEnvelope",
+        "AdminMappingEnvelope",
+        "AdminSettingsEnvelope",
+    ):
+        model = getattr(contracts, name)
+        assert model.model_fields["schema_version"].default == 1
+        assert "schema_version" in schemas[name]["required"]
