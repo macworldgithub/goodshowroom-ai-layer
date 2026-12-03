@@ -15,6 +15,8 @@ export type ProxyRoute = {
   /** `json` requires an `application/json` body. `none` requires an empty body. */
   body: "json" | "none";
   timeoutMs: number;
+  /** A display-only progress stream (TICKET-059). Only known stage names pass. */
+  stream?: true;
 };
 
 const PAGE = ["page_size", "cursor"] as const;
@@ -33,7 +35,7 @@ export const PROXY_ROUTES: readonly ProxyRoute[] = [
   { method: "POST", template: "/admin/roles", query: [], body: "json", timeoutMs: SHORT },
   { method: "PATCH", template: "/admin/roles/:uuid", query: [], body: "json", timeoutMs: SHORT },
   { method: "PATCH", template: "/admin/users/:uuid/access", query: [], body: "json", timeoutMs: SHORT },
-  { method: "GET", template: "/admin/access-options", query: [], body: "none", timeoutMs: SHORT },
+  { method: "GET", template: "/admin/access-options", query: ["dataset", "site", "staff_name"], body: "none", timeoutMs: SHORT },
   { method: "PUT", template: "/admin/users/:uuid/identity-mappings/:slug", query: [], body: "json", timeoutMs: SHORT },
   { method: "GET", template: "/admin/settings", query: [], body: "none", timeoutMs: SHORT },
   { method: "PATCH", template: "/admin/settings", query: [], body: "json", timeoutMs: SHORT },
@@ -42,6 +44,7 @@ export const PROXY_ROUTES: readonly ProxyRoute[] = [
   { method: "POST", template: "/saved-chats/:uuid/turns", query: [], body: "json", timeoutMs: TURN },
   { method: "GET", template: "/saved-chats/:uuid/turns", query: [...PAGE], body: "none", timeoutMs: SHORT },
   { method: "GET", template: "/saved-chats/:uuid/requests/:uuid", query: [], body: "none", timeoutMs: SHORT },
+  { method: "GET", template: "/saved-chats/:uuid/requests/:uuid/events", query: [], body: "none", timeoutMs: TURN + 15_000, stream: true },
   { method: "DELETE", template: "/saved-chats/:uuid", query: [], body: "none", timeoutMs: SHORT },
   { method: "POST", template: "/temporary-chats", query: [], body: "json", timeoutMs: SHORT },
   { method: "POST", template: "/temporary-chats/:uuid/turns", query: [], body: "json", timeoutMs: TURN },

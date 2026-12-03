@@ -11,6 +11,8 @@ from collections.abc import Awaitable, Callable
 from typing import Literal, Protocol
 
 from agents import Agent, RunHooks, Runner, function_tool
+
+from goodshowroom_ai.progress import report
 from agents.exceptions import AgentsException
 from agents.models.interface import Model
 from agents.run_config import ModelInputData
@@ -380,6 +382,7 @@ class PrimaryAgentService:
                     decision = await self._authorization.authorize(
                         principal, self._action(context)
                     )
+                report("checking_access")
                 run_id = None
                 committing = False
                 if context.mode == "saved":
@@ -450,12 +453,14 @@ class PrimaryAgentService:
                         built = await self._interpret(
                             principal, context, history, items, sites, decision, budget
                         )
+                        report("checking_answer")
                         with self._tracing.stage("final_policy_check"):
                             built = await self._release(
                                 principal, context, built, decision
                             )
                         if context.mode == "saved":
                             committing = True
+                            report("saving")
                             with self._tracing.stage("persistence"):
                                 committed = (
                                     await self._repository.commit_completed_turn(
@@ -528,6 +533,7 @@ class PrimaryAgentService:
             """Count Q-01 leads for one permitted dealership, using current data."""
             nonlocal built, tool_started
             budget.claim_tool_call()
+            report("reading_data")
             if tool_started:
                 raise ResponseInvalid("Multiple results are not supported.")
             tool_started = True

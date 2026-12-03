@@ -300,3 +300,51 @@ describe("protected responses", () => {
     expect((await response.json()).error.code).toBe("authorization_unavailable");
   });
 });
+
+describe("progress stream (TICKET-059)", () => {
+  const LF = String.fromCharCode(10);
+  const sse = (...blocks: string[]) => new Response(blocks.join(""), { status: 200, headers: { "content-type": "text/event-stream" } });
+  const block = (name: string, data: string) => `event: ${name}${LF}data: ${data}${LF}${LF}`;
+  const CHAT = "6aa1704a-7519-4500-8d91-cdaa08572dcb";
+  const REQ = "7aa1704a-7519-4500-8d91-cdaa08572dcb";
+  const path = `/api/v1/saved-chats/${CHAT}/requests/${REQ}/events`;
+
+  it("passes only known stage names and always ends", async () => {
+    const seen = backend(() => sse(
+      block("stage", JSON.stringify({ stage: "received" })),
+      block("stage", JSON.stringify({ stage: "Total leads: 42" })),
+      block("message", JSON.stringify({ stage: "saving", text: "secret" })),
+      block("stage", "not json"),
+      block("stage", JSON.stringify({ stage: "checking_answer", extra: "1234" })),
+    ));
+    const { cookie } = await login();
+    const response = await call(path, { headers: { cookie } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/event-stream");
+    expect(response.headers.get("cache-control")).toBe("no-store, no-transform");
+    const text = await response.text();
+    expect(text).toBe(block("stage", '{"stage":"received"}') + block("stage", '{"stage":"checking_answer"}') + block("end", "{}"));
+    expect(text).not.toMatch(/42|secret|1234/);
+    const [forwarded] = calls(seen);
+    expect(forwarded.url).toBe(`http://127.0.0.1:8000/v1/saved-chats/${CHAT}/requests/${REQ}/events`);
+    expect((forwarded.init.headers as Record<string, string>).accept).toBe("text/event-stream");
+  });
+
+  it("stops at the event limit and ignores data after end", async () => {
+    const many = Array.from({ length: 40 }, () => block("stage", '{"stage":"received"}'));
+    backend(() => sse(...many));
+    const { cookie } = await login();
+    const text = await (await call(path, { headers: { cookie } })).text();
+    expect(text.split("event: stage").length - 1).toBe(20);
+    expect(text.endsWith(block("end", "{}"))).toBe(true);
+    backend(() => sse(block("end", "{}"), block("stage", '{"stage":"saving"}')));
+    expect(await (await call(path, { headers: { cookie } })).text()).toBe(block("end", "{}"));
+  });
+
+  it("refuses a non-stream reply and needs a session", async () => {
+    backend(() => Response.json({ schema_version: 1, data: {} }));
+    const { cookie } = await login();
+    expect((await call(path, { headers: { cookie } })).status).toBe(503);
+    expect((await call(path)).status).toBe(401);
+  });
+});

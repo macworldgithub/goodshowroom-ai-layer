@@ -1,12 +1,12 @@
 "use client";
 
-import Link from "next/link";
-
 import { useCallback, useEffect, useState } from "react";
 import type { AdminClient, ApiError, Capability, CallResult, RoleItem, RolePage, ScopeGrant, UserItem, UserPage, AdminOptions } from "../../lib/admin-client";
 import { Alert, AlertTitle } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { PreapprovalPanel, RequestsPanel } from "./access-requests";
+import { StaffMapping } from "./staff-mapping";
+import { SettingsFrame } from "./settings-frame";
 import { GrantEditor } from "./grant-editor";
 import { describeGrant, grantProblems, narrowToRole } from "./grant-rules";
 
@@ -19,9 +19,9 @@ const CAPABILITIES: Array<[Capability, string]> = [
 const STATUSES: UserItem["approval_status"][] = ["approved", "pending", "rejected", "revoked"];
 const NAME = /^[a-z0-9_-]{1,100}$/;
 
-const primary = "min-h-[44px] rounded-lg bg-blue-700 px-4 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600";
-const secondary = "min-h-[44px] rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-900 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:text-slate-400";
-const danger = "min-h-[44px] rounded-lg border border-red-700 px-4 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700";
+const primary = "min-h-[44px] rounded-lg bg-[#65A30D] px-4 text-sm font-semibold text-white hover:bg-[#4D7C0F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:bg-[#E2E5E3] disabled:text-[#52525B]";
+const secondary = "min-h-[44px] rounded-lg border border-[#E2E5E3] px-4 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:text-[#52525B]";
+const danger = "min-h-[44px] rounded-lg border border-red-700 px-4 text-sm font-semibold text-red-800 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]";
 
 type Notice = { tone: "info" | "danger"; title: string; text: string } | null;
 
@@ -178,17 +178,19 @@ function UserForm({ draft, roles, options, saving, onChange, onSave, onCancel }:
   );
 }
 
-type Tab = "requests" | "preapprovals" | "roles" | "people";
-const TABS: Array<[Tab, string]> = [["requests", "Requests"], ["preapprovals", "Preapprovals"], ["roles", "Roles"], ["people", "People"]];
+export type AccessTab = "requests" | "preapprovals" | "roles" | "people" | "staff";
+const TABS: Array<[AccessTab, string]> = [["requests", "Requests"], ["preapprovals", "Preapprovals"], ["roles", "Roles"], ["people", "People"], ["staff", "Staff mapping"]];
 
-export type AccessAdminProps = { client: AdminClient; onSignedOut: () => void };
+export type AccessAdminProps = { client: AdminClient; onSignedOut: () => void; embedded?: boolean; controlledTab?: AccessTab };
 
 /**
  * Role and employee-access management. Lists, choices and versions all come
  * from the server. A save shows success only after the server confirms it.
  */
-export function AccessAdmin({ client, onSignedOut }: AccessAdminProps) {
-  const [tab, setTab] = useState<Tab>("requests");
+export function AccessAdmin({ client, onSignedOut, embedded = false, controlledTab }: AccessAdminProps) {
+  const [internalTab, setInternalTab] = useState<AccessTab>("requests");
+  const tab = controlledTab ?? internalTab;
+  const setTab = setInternalTab;
   const [options, setOptions] = useState<AdminOptions | null>(null);
   const [roles, setRoles] = useState<RolePage | null>(null);
   const [users, setUsers] = useState<UserPage | null>(null);
@@ -285,39 +287,30 @@ export function AccessAdmin({ client, onSignedOut }: AccessAdminProps) {
 
   const roleName = (id: string | null) => roles?.items.find((item) => item.id === id)?.name_key ?? (id ? "Unknown role" : "No role");
 
-  return (
-    <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Access settings</h1>
-        <Link href="/" className={secondary + " inline-flex items-center"}>Back to chat</Link>
-      </div>
-      <div role="tablist" aria-label="Access settings sections" className="flex flex-wrap gap-2">
-        {TABS.map(([name, label]) => (
-          <button key={name} type="button" role="tab" aria-selected={tab === name} className={tab === name ? primary : secondary} onClick={() => { setNotice(null); setTab(name); }}>
-            {label}
-          </button>
-        ))}
-      </div>
+  const body = (
+    <>
       {notice ? <Alert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}><AlertTitle>{notice.title}</AlertTitle><p>{notice.text}</p></Alert> : null}
       {loadError ? <Alert tone="danger" role="alert"><AlertTitle>Could not load</AlertTitle><p>{loadError}</p><button type="button" className={`${secondary} mt-2`} onClick={() => void reload(true)}>Try again</button></Alert> : null}
-      {!options || !roles || !users ? <p role="status">Loading access settings.</p> : tab === "requests" || tab === "preapprovals" ? (
+      {!options || !roles || !users ? <p role="status" className="text-sm text-[#52525B]">Loading access settings.</p> : tab === "requests" || tab === "preapprovals" ? (
         tab === "requests"
           ? <RequestsPanel client={client} options={options} roles={roles.items} policyVersion={policyVersion} onSignedOut={onSignedOut} onSaved={() => void reload()} />
           : <PreapprovalPanel client={client} options={options} roles={roles.items} policyVersion={policyVersion} onSignedOut={onSignedOut} onSaved={() => void reload()} />
+      ) : tab === "staff" ? (
+        <StaffMapping client={client} users={users.items} onSignedOut={onSignedOut} onSaved={() => void reload()} />
       ) : tab === "roles" ? (
         <section aria-label="Roles" className="flex flex-col gap-3">
           {roleDraft ? <RoleForm key={`${roleDraft.id ?? "new"}-${roleDraft.version}`} draft={roleDraft} options={options} saving={saving} onChange={setRoleDraft} onSave={() => void saveRole()} onCancel={() => setRoleDraft(null)} />
             : <button type="button" className={`${primary} self-start`} onClick={() => { setNotice(null); setRoleDraft(draftFromRole(null)); }}>New role</button>}
-          {roles.items.length === 0 ? <p className="text-sm text-slate-700">No roles on this page.</p> : (
+          {roles.items.length === 0 ? <p className="text-sm text-[#52525B]">No roles on this page.</p> : (
             <ul className="flex flex-col gap-2">
               {roles.items.map((role) => (
-                <li key={role.id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4">
+                <li key={role.id} className="flex flex-col gap-2 rounded-xl border border-[#E2E5E3] bg-white p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold">{role.name_key}</p>
+                    <p className="font-semibold text-[#18181B]">{role.name_key}</p>
                     <Badge tone={role.active ? "good" : "neutral"}>{role.active ? "Active" : "Inactive"}</Badge>
                     <button type="button" className={`${secondary} ml-auto`} onClick={() => { setNotice(null); setRoleDraft(draftFromRole(role)); }}>Edit {role.name_key}</button>
                   </div>
-                  <p className="text-sm text-slate-700">Abilities: {role.capabilities.length ? role.capabilities.join(", ") : "none"}</p>
+                  <p className="text-sm text-[#52525B]">Abilities: {role.capabilities.length ? role.capabilities.join(", ") : "none"}</p>
                   <GrantList grants={role.grants} empty="No data access." />
                 </li>
               ))}
@@ -330,28 +323,28 @@ export function AccessAdmin({ client, onSignedOut }: AccessAdminProps) {
         </section>
       ) : (
         <section aria-label="People" className="flex flex-col gap-3">
-          <label className="flex max-w-xs flex-col gap-1 text-sm font-medium">
+          <label className="flex max-w-xs flex-col gap-1 text-sm font-medium text-[#18181B]">
             Status
-            <select className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3" value={status}
+            <select className="min-h-[44px] rounded-lg border border-[#E2E5E3] bg-white px-3 text-[#18181B]" value={status}
               onChange={(event) => { setUserCursor(null); setUserDraft(null); setStatus(event.target.value as UserItem["approval_status"]); }}>
               {STATUSES.map((item) => <option key={item} value={item}>{item[0].toUpperCase() + item.slice(1)}</option>)}
             </select>
           </label>
           {userDraft ? <UserForm draft={userDraft} roles={roles.items} options={options} saving={saving} onChange={setUserDraft} onSave={(action) => void saveUser(action)} onCancel={() => setUserDraft(null)} /> : null}
-          {users.items.length === 0 ? <p className="text-sm text-slate-700">No people with this status on this page.</p> : (
+          {users.items.length === 0 ? <p className="text-sm text-[#52525B]">No people with this status on this page.</p> : (
             <ul className="flex flex-col gap-2">
               {users.items.map((user) => (
-                <li key={user.id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4">
+                <li key={user.id} className="flex flex-col gap-2 rounded-xl border border-[#E2E5E3] bg-white p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-semibold">{user.email}</p>
-                    {user.display_name ? <p className="text-sm text-slate-600">{user.display_name}</p> : null}
+                    <p className="font-semibold text-[#18181B]">{user.email}</p>
+                    {user.display_name ? <p className="text-sm text-[#52525B]">{user.display_name}</p> : null}
                     <Badge>{user.approval_status}</Badge>
                     <button type="button" className={`${secondary} ml-auto`}
                       onClick={() => { setNotice(null); setUserDraft({ user, roleId: user.role_id, scope: structuredClone(user.scope_limit), confirm: null }); }}>
                       Edit access for {user.email}
                     </button>
                   </div>
-                  <p className="text-sm text-slate-700">Role: {roleName(user.role_id)}</p>
+                  <p className="text-sm text-[#52525B]">Role: {roleName(user.role_id)}</p>
                   <GrantList grants={user.scope_limit} empty="No data access." />
                 </li>
               ))}
@@ -363,6 +356,24 @@ export function AccessAdmin({ client, onSignedOut }: AccessAdminProps) {
           </div>
         </section>
       )}
-    </main>
+    </>
+  );
+
+  if (embedded) return body;
+
+  return (
+    <SettingsFrame
+      title="Access settings"
+      navLabel="Access settings sections"
+      items={TABS.map(([name, label]) => ({
+        id: name,
+        label,
+        active: tab === name,
+        onSelect: () => { setNotice(null); setTab(name); },
+      }))}
+      otherLink={{ href: "/admin/settings", label: "App settings" }}
+    >
+      {body}
+    </SettingsFrame>
   );
 }

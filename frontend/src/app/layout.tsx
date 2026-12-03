@@ -7,8 +7,8 @@ export const metadata: Metadata = {
 };
 
 // The page shrinks when the on-screen keyboard opens, so the composer stays visible.
-export const viewport: Viewport = { width: "device-width", initialScale: 1, interactiveWidget: "resizes-content" };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, interactiveWidget: "resizes-content", colorScheme: "light" };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+export default function RootLayout({ children, modal }: Readonly<{ children: React.ReactNode; modal: React.ReactNode }>) {
+  return <html lang="en"><body>{children}{modal}</body></html>;
 }

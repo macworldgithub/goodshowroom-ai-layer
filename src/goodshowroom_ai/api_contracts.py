@@ -576,6 +576,12 @@ class AdminRolePageEnvelope(CreateChatRequest):
     data: AdminRolePage
 
 
+class AdminMappingState(Contract):
+    dataset: Literal["byd-leads-new", "byd-panel"]
+    site: str = Field(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9_-]+$")
+    version: int = Field(ge=0, le=MAX_SAFE_INTEGER)
+
+
 class AdminUserItem(Contract):
     id: UUID
     email: str = Field(min_length=3, max_length=254)
@@ -584,6 +590,7 @@ class AdminUserItem(Contract):
     version: int = Field(ge=0, le=MAX_SAFE_INTEGER)
     role_id: UUID | None = None
     scope_limit: tuple[AdminScopeGrant, ...] = Field(default=(), max_length=100)
+    mappings: tuple[AdminMappingState, ...] = Field(max_length=2)
 
     _id = field_validator("id", mode="before")(_canonical_uuid)
     _role_id = field_validator("role_id", mode="before")(_canonical_uuid)

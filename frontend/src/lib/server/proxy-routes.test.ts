@@ -16,6 +16,14 @@ describe("fixed proxy route table", () => {
     expect(matchRoute("PUT", `/api/v1/admin/users/${id}/identity-mappings/byd-leads-new`)).toMatchObject({ kind: "route" });
   });
 
+  it("lets the staff chooser send only its three query keys", () => {
+    const match = matchRoute("GET", "/api/v1/admin/access-options");
+    if (match.kind !== "route") throw new Error("route missing");
+    expect(queryAllowed(match.route, "?dataset=byd-panel&site=north&staff_name=Sam")).toBe(true);
+    expect(queryAllowed(match.route, "?dataset=byd-panel&filter=x")).toBe(false);
+    expect(queryAllowed(match.route, "?site=a&site=b")).toBe(false);
+  });
+
   it("refuses every path that is not in the table", () => {
     const bad = [
       "/api/v1", "/api/v1/", "/api/v1/me/", "/api/v1//me", "/api/v1/unknown",

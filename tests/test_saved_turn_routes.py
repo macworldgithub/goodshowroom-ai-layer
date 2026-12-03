@@ -367,3 +367,76 @@ async def test_another_approved_owner_cannot_execute_or_recover_a_saved_turn(sig
         assert result.status_code == 403
         assert "answer" not in result.text
     assert signed.model_calls == 1
+
+
+def _stages(text):
+    lines = [line for line in text.splitlines() if line.startswith("data: ")]
+    events = [line for line in text.splitlines() if line.startswith("event: ")]
+    return [json.loads(line[6:]).get("stage") for line in lines], events
+
+
+@pytest.mark.asyncio
+async def test_progress_stream_shows_fixed_stages_to_the_owner_only(signed):
+    result = await signed.send("POST", signed.turn_path, signed.payload)
+    assert result.status_code == 200, result.text
+    events_path = signed.recovery() + "/events"
+    stream = await signed.send("GET", events_path)
+    assert stream.status_code == 200
+    assert stream.headers["content-type"].startswith("text/event-stream")
+    assert "no-transform" in stream.headers["cache-control"]
+    stages, names = _stages(stream.text)
+    assert stages[0] == "received" and stages[-1] is None
+    assert set(stages[:-1]) <= {
+        "received",
+        "checking_access",
+        "reading_data",
+        "checking_answer",
+        "saving",
+    }
+    assert "checking_access" in stages and names[-1] == "event: end"
+    assert signed.payload["message"] not in stream.text
+    # Another approved user signs the same path and sees no stages.
+    original = signed.fixture.decision().snapshot
+    user = original.user.model_copy(update={"id": uuid4()})
+    login = original.login.model_copy(update={"id": uuid4(), "user_id": user.id})
+    signed.fixture.database["users"].documents[str(user.id)] = user.document()
+    signed.fixture.database["login_sessions"].documents[str(login.id)] = (
+        login.document()
+    )
+    signed.other_snapshot = original.model_copy(update={"user": user, "login": login})
+    stamp = int(NOW.timestamp())
+    token = _mint(
+        signed.client_key,
+        _request_claims(
+            sub=str(user.id),
+            login_session_id=str(login.id),
+            generation=login.generation,
+            iat=stamp,
+            nbf=stamp,
+            exp=stamp + 90,
+            method="GET",
+            path=events_path,
+            digest=operation_digest("GET", events_path, body=b""),
+        ),
+    )
+    signed.app.state.progress._entries  # noqa: B018 - the owner's entry still exists
+    async with AsyncClient(
+        transport=ASGITransport(app=signed.app), base_url="http://test.invalid"
+    ) as client:
+        other = await client.get(
+            events_path, headers={"Authorization": f"Bearer {token}"}
+        )
+    if other.status_code == 200:
+        other_stages, _ = _stages(other.text)
+        assert other_stages == [None]
+    else:
+        assert other.status_code in {401, 403}
+
+
+@pytest.mark.asyncio
+async def test_progress_stream_requires_a_signed_request(signed):
+    async with AsyncClient(
+        transport=ASGITransport(app=signed.app), base_url="http://test.invalid"
+    ) as client:
+        result = await client.get(signed.recovery() + "/events")
+    assert result.status_code == 401

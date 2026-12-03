@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { loadOwnAccess, requestAccess, type OwnAccess, type RequestResult } from "../../lib/access-client";
 import { renewLogin, useLoginRenewal } from "../../lib/login-renewal";
-import { WorkspaceShell } from "../chat/workspace-shell";
-import { Composer } from "../chat/composer";
+import { ChatWorkspace } from "../chat/chat-workspace";
+import type { ChatClient } from "../../lib/chat-client";
 import { AccessProblemScreen, AccessStatusScreen, LoadingScreen, SignInScreen } from "./access-screens";
 
 type View =
@@ -24,6 +24,7 @@ export type AccessGateProps = {
     startSignIn?: () => void;
     endSession?: () => Promise<unknown>;
     renew?: () => Promise<boolean>;
+    chatClient?: ChatClient;
   };
 };
 
@@ -36,6 +37,8 @@ function scopeLabel(access: OwnAccess): string | null {
  * Decides what the signed-in person may see. The backend `/me` answer is the only
  * source. Losing the session clears all working state and shows sign-in.
  */
+const ADMIN_LINK = "flex min-h-[44px] w-full items-center rounded-lg px-3 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]";
+
 export function AccessGate({ signInError = null, dependencies = {} }: AccessGateProps) {
   const baseLoad = dependencies.load ?? loadOwnAccess;
   const renew = dependencies.renew ?? renewLogin;
@@ -53,14 +56,12 @@ export function AccessGate({ signInError = null, dependencies = {} }: AccessGate
   const [view, setView] = useState<View>({ kind: "loading" });
   const [requestResult, setRequestResult] = useState<RequestResult | null>(null);
   const [requesting, setRequesting] = useState(false);
-  const [draft, setDraft] = useState("");
 
   useLoginRenewal(view.kind === "access", renew);
 
   const clearWorkingState = useCallback(() => {
     setRequestResult(null);
     setRequesting(false);
-    setDraft("");
   }, []);
 
   const refresh = useCallback(async () => {
@@ -123,22 +124,21 @@ export function AccessGate({ signInError = null, dependencies = {} }: AccessGate
     );
   }
 
-  const canChat = access.capabilities.includes("chat");
   return (
-    <WorkspaceShell
-      mode="saved"
+    <ChatWorkspace
       scopeLabel={scopeLabel(access)}
       accountLabel={access.role ?? undefined}
-      chats={[]}
-      onSelectChat={() => {}}
-      onNewChat={() => {}}
+      canChat={access.capabilities.includes("chat")}
       onSignOut={() => void doSignOut()}
-      headerActions={access.capabilities.includes("manage_access")
-        ? <Link href="/admin/access" className="min-h-[44px] content-center rounded-lg px-3 text-sm font-medium text-blue-800 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">Access settings</Link>
+      onSignedOut={() => { clearWorkingState(); setView({ kind: "signed_out" }); }}
+      onAccessChanged={() => void refresh()}
+      client={dependencies.chatClient}
+      headerActions={access.capabilities.includes("manage_access") || access.capabilities.includes("manage_settings")
+        ? <>
+          {access.capabilities.includes("manage_access") ? <Link href="/settings/roles" className={ADMIN_LINK}>Access settings</Link> : null}
+          {access.capabilities.includes("manage_settings") ? <Link href="/settings/app" className={ADMIN_LINK}>App settings</Link> : null}
+        </>
         : null}
-      composer={<Composer value={draft} onValueChange={setDraft} onSubmit={() => {}} unavailableReason={canChat ? "Chat is not connected yet. It arrives in a later update." : "Your role does not include chat."} />}
-    >
-      <p className="text-slate-700">Your access is approved. Chat history and answers arrive in a later update.</p>
-    </WorkspaceShell>
+    />
   );
 }

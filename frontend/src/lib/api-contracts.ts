@@ -10,7 +10,8 @@ type ContractMap = Pick<Schemas,
   "CreateChatRequest" | "TurnRequest" | "ChatResultEnvelope" | "ErrorEnvelope" | "OwnAccessEnvelope" | "OwnRequestEnvelope" |
   "AdminDecisionRequest" | "AdminPreapprovalRequest" | "AdminRevokeRequest" | "AdminMutationEnvelope" | "AdminRequestPageEnvelope" |
   "AdminRoleCreateRequest" | "AdminRoleUpdateRequest" | "AdminUserAccessUpdateRequest" | "AdminRoleMutationEnvelope" | "AdminUserAccessMutationEnvelope" |
-  "AdminRolePageEnvelope" | "AdminUserPageEnvelope" | "AdminOptionsEnvelope"
+  "AdminRolePageEnvelope" | "AdminUserPageEnvelope" | "AdminOptionsEnvelope" | "SavedChatEnvelope" | "SavedRequestEnvelope" |
+  "AdminMappingRequest" | "AdminMappingEnvelope" | "AdminSettingsRequest" | "AdminSettingsEnvelope"
 >;
 export type ContractName = keyof ContractMap;
 export type { components } from "./generated/api-types";
@@ -139,7 +140,7 @@ export function responseValid(response: Schemas["StructuredResponse"]): void {
 export function parseApiContract<K extends ContractName>(name: K, raw: string, httpStatus?: number): ContractMap[K] {
   try {
     if (!Object.hasOwn(validators, name)) invalid();
-    const requestNames: ContractName[] = ["TurnRequest", "CreateChatRequest", "AdminDecisionRequest", "AdminPreapprovalRequest", "AdminRevokeRequest", "AdminRoleCreateRequest", "AdminRoleUpdateRequest", "AdminUserAccessUpdateRequest"];
+    const requestNames: ContractName[] = ["TurnRequest", "CreateChatRequest", "AdminDecisionRequest", "AdminPreapprovalRequest", "AdminRevokeRequest", "AdminRoleCreateRequest", "AdminRoleUpdateRequest", "AdminUserAccessUpdateRequest", "AdminMappingRequest", "AdminSettingsRequest"];
     const maximum = requestNames.includes(name) ? meta.limits.request_bytes : meta.limits.response_bytes;
     const decoded = decode(raw, maximum);
     if (!validators[name](decoded)) invalid();
@@ -175,7 +176,16 @@ export function parseApiContract<K extends ContractName>(name: K, raw: string, h
       if (httpStatus !== undefined && httpStatus !== 200 && httpStatus !== 201) invalid();
     } else if (name === "AdminUserAccessMutationEnvelope" || name === "AdminRolePageEnvelope" || name === "AdminUserPageEnvelope") {
       if (httpStatus !== undefined && httpStatus !== 200) invalid();
-    } else if (name === "AdminOptionsEnvelope") {
+    } else if (name === "SavedChatEnvelope") {
+      if (httpStatus !== undefined && httpStatus !== 200 && httpStatus !== 201) invalid();
+    } else if (name === "SavedRequestEnvelope") {
+      const data = (decoded as Schemas["SavedRequestEnvelope"]).data;
+      if (httpStatus !== undefined && httpStatus !== 200) invalid();
+      // Only a committed saved turn may carry a result, and that result follows the answer rules.
+      if ((data.status === "committed") !== (data.result !== null)) invalid();
+      if (data.result && (data.result.mode !== "saved" || data.result.persistence !== "committed")) invalid();
+      if (data.result) responseValid(data.result.response);
+    } else if (name === "AdminOptionsEnvelope" || name === "AdminMappingEnvelope" || name === "AdminSettingsEnvelope") {
       if (httpStatus !== undefined && httpStatus !== 200) invalid();
     } else if (name === "OwnRequestEnvelope") {
       if (httpStatus !== undefined && httpStatus !== 200 && httpStatus !== 201) invalid();

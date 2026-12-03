@@ -91,6 +91,18 @@ export interface components {
             /** Staff Handle */
             staff_handle: string;
         };
+        /** AdminMappingState */
+        AdminMappingState: {
+            /**
+             * Dataset
+             * @enum {string}
+             */
+            dataset: "byd-leads-new" | "byd-panel";
+            /** Site */
+            site: string;
+            /** Version */
+            version: number;
+        };
         /** AdminMutationData */
         AdminMutationData: {
             /**
@@ -494,6 +506,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Mappings */
+            mappings: components["schemas"]["AdminMappingState"][];
             /**
              * Role Id
              * @default null

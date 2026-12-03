@@ -17,16 +17,16 @@ export function signInErrorText(code: string | null | undefined): string | null 
   return Object.hasOwn(SIGN_IN_ERRORS, code) ? SIGN_IN_ERRORS[code] : DEFAULT_SIGN_IN_ERROR;
 }
 
-const button = "min-h-[44px] rounded-lg px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed";
-const primary = `${button} bg-blue-700 text-white hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600`;
-const secondary = `${button} border border-slate-300 text-slate-900 hover:bg-slate-50`;
+const button = "min-h-[44px] rounded-lg px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed";
+const primary = `${button} bg-[#65A30D] text-white hover:bg-[#4D7C0F] disabled:bg-[#E2E5E3] disabled:text-[#52525B]`;
+const secondary = `${button} border border-[#E2E5E3] text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212]`;
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl items-center px-4 py-12">
-      <section className="flex w-full flex-col gap-4 rounded-xl border border-slate-200 bg-white p-6 sm:p-8" aria-labelledby="access-title">
-        <p className="text-sm font-semibold text-blue-700">Good Showroom AI</p>
-        <h1 id="access-title" className="text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>
+      <section className="flex w-full flex-col gap-4 rounded-xl border border-[#E2E5E3] bg-white p-6 sm:p-8" aria-labelledby="access-title">
+        <p className="text-sm font-semibold text-[#3F6212]">Good Showroom AI</p>
+        <h1 id="access-title" className="text-2xl font-semibold tracking-tight text-[#18181B]">{title}</h1>
         {children}
       </section>
     </main>
@@ -40,6 +40,19 @@ export function SignInScreen({ errorCode, onContinue, busy = false }: { errorCod
       <p className="leading-7 text-slate-700">Use your work Google account. An administrator must approve your account before you can use chat.</p>
       {error ? <Alert tone="danger" role="alert"><AlertTitle>Sign-in problem</AlertTitle><p>{error}</p></Alert> : null}
       <button type="button" className={primary} onClick={onContinue} disabled={busy}>Continue with Google</button>
+    </Frame>
+  );
+}
+
+export function WrongSiteScreen({ siteOrigin, path = "/" }: { siteOrigin: string; path?: string }) {
+  return (
+    <Frame title="Open the configured site address">
+      <p className="leading-7 text-slate-700">
+        This app only accepts sign-in, sign-out, and API calls at <strong>{siteOrigin}</strong>. Open that address to continue.
+      </p>
+      <a href={`${siteOrigin}${path}`} className={`${primary} inline-flex items-center justify-center`}>
+        Open {siteOrigin}
+      </a>
     </Frame>
   );
 }

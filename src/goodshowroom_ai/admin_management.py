@@ -13,6 +13,7 @@ from goodshowroom_ai.admin_access import (
 from goodshowroom_ai.api_contracts import (
     AdminRoleItem,
     AdminScopeGrant,
+    AdminMappingState,
     AdminUserItem,
     ErrorCode,
 )
@@ -197,6 +198,21 @@ class AdminManagement:
                     ):
                         continue
                 manageable_users.append(u)
+            # Staff mapping versions let the chooser send a correct expected_version.
+            mappings = {}
+            for u in manageable_users:
+                if u.approval_status != "approved":
+                    continue
+                found = []
+                for dataset in ("byd-leads-new", "byd-panel"):
+                    row = await tx.get_user_mapping(u.id, dataset)
+                    if row is not None and row.active and row.sites:
+                        found.append(
+                            AdminMappingState(
+                                dataset=dataset, site=row.sites[0], version=row.version
+                            )
+                        )
+                mappings[u.id] = tuple(found)
 
         await self._authorization.recheck(decision)
 
@@ -230,6 +246,7 @@ class AdminManagement:
                         version=u.version,
                         role_id=u.role_id,
                         scope_limit=tuple(tokenized_scope),
+                        mappings=mappings.get(u.id, ()),
                     )
                 )
             else:
@@ -242,6 +259,7 @@ class AdminManagement:
                         version=u.version,
                         role_id=None,
                         scope_limit=(),
+                        mappings=(),
                     )
                 )
 

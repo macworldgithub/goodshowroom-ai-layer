@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AccessGate } from "../components/access/access-gate";
 import type { AccessResult } from "./access-client";
@@ -58,7 +58,8 @@ describe("AccessGate lease recovery", () => {
     const renew = vi.fn(async () => true);
     await act(async () => { render(<AccessGate dependencies={{ load, renew }} />); });
     expect(renew).toHaveBeenCalledOnce();
-    expect(screen.getByRole("link", { name: "Access settings" }).getAttribute("href")).toBe("/admin/access");
+    fireEvent.click(screen.getByRole("button", { name: /Account menu/ }));
+    expect(screen.getByRole("link", { name: "Access settings" }).getAttribute("href")).toBe("/settings/roles");
   });
 
   it("shows the problem when renewal fails", async () => {

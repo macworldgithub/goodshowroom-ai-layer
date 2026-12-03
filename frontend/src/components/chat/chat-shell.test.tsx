@@ -195,11 +195,12 @@ describe("WorkspaceShell", () => {
   it("shows sign out only when a handler is given", () => {
     const onSignOut = vi.fn();
     const { rerender } = render(<Shell />);
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Account menu/ })).toBeNull();
     rerender(<Shell onSignOut={onSignOut} accountLabel="person@example.test" />);
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(screen.getByRole("button", { name: /Account menu/ }));
+    expect(screen.getAllByText("person@example.test").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(onSignOut).toHaveBeenCalledOnce();
-    expect(screen.getByText("person@example.test")).toBeTruthy();
   });
 
   it("writes nothing to browser storage", () => {

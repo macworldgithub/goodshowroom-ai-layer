@@ -1,8 +1,10 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createAdminClient, type AdminClient, type AdminOptions, type ApiError, type CallResult, type RoleItem, type ScopeGrant, type UserItem } from "../../lib/admin-client";
+import { createAdminClient, type AdminClient, type SettingsData, type AdminOptions, type ApiError, type CallResult, type RoleItem, type ScopeGrant, type UserItem } from "../../lib/admin-client";
 import { AccessAdmin, explainError } from "./access-admin";
 import { AdminGate } from "./admin-gate";
+import { StaffMapping } from "./staff-mapping";
+import { SettingsAdmin } from "./settings-admin";
 import { GrantEditor } from "./grant-editor";
 import { choicesFor, emptyGrant, grantProblems, narrowToRole } from "./grant-rules";
 
@@ -20,7 +22,18 @@ const options: AdminOptions = {
 };
 const fullGrant: ScopeGrant = { dataset: "byd-leads-new", sites: ["north", "south"], record_mode: "all_permitted", selected_records: [], fields: ["status", "source"], metrics: ["total_leads"], tools: [] };
 const role = (patch: Partial<RoleItem> = {}): RoleItem => ({ id: ROLE, name_key: "sales", active: true, version: 3, capabilities: ["chat"], grants: [fullGrant], ...patch });
-const user = (patch: Partial<UserItem> = {}): UserItem => ({ id: USER, email: "person@example.test", display_name: null, approval_status: "approved", version: 5, role_id: ROLE, scope_limit: [{ ...fullGrant, sites: ["north"] }], ...patch });
+const user = (patch: Partial<UserItem> = {}): UserItem => ({ id: USER, email: "person@example.test", display_name: null, approval_status: "approved", version: 5, role_id: ROLE, scope_limit: [{ ...fullGrant, sites: ["north"] }], mappings: [], ...patch });
+const settingsData: SettingsData = {
+  policy_version: 7,
+  settings: [
+    { version: 2, setting: { setting_id: "sites", sites: [{ site_id: "north", aliases: ["North Branch", "N1"], timezone: null }] } },
+    { version: null, setting: { setting_id: "retention", saved_retention_days: null, audit_retention_days: null } },
+    { version: null, setting: { setting_id: "disclosure", disclosure_enabled: false } },
+  ],
+};
+const assignedGrant: ScopeGrant = { ...fullGrant, sites: ["north"], record_mode: "assigned", fields: ["status"], metrics: [] };
+const staffUser = (patch: Partial<UserItem> = {}) => user({ scope_limit: [assignedGrant], ...patch });
+const searchOptions: AdminOptions = { ...options, policy_version: 9, staff_available: true, staff: [{ name: "Sam Lee", handle: "h-sam" }, { name: "Sam Li", handle: "h-sli" }] };
 const ok = <T,>(data: T): CallResult<T> => ({ kind: "ok", data });
 const err = (code: ApiError["code"], message = "x"): CallResult<never> => ({ kind: "error", error: { code, message, retryable: false, commit_state: null } });
 
@@ -36,6 +49,9 @@ function fakeClient(overrides: Partial<AdminClient> = {}): AdminClient {
     decide: vi.fn(async () => ok({ id: USER, status: "approved" as const, policy_version: 8 })),
     preapprove: vi.fn(async () => ok({ id: USER, status: "pending" as const, policy_version: 8 })),
     revokePreapproval: vi.fn(async () => ok({ id: USER, status: "revoked" as const, policy_version: 9 })),
+    mapStaff: vi.fn(async () => ok({ id: RID, version: 1, policy_version: 9, site: "north" })),
+    settings: vi.fn(async () => ok(settingsData)),
+    saveSettings: vi.fn(async () => ok(settingsData)),
     ...overrides,
   };
 }
@@ -228,15 +244,23 @@ describe("AccessAdmin people", () => {
 });
 
 describe("AdminGate", () => {
-  const access = (capabilities: Array<"chat" | "manage_access">) => async () => ({ kind: "access" as const, access: { access_status: "approved" as const, role: "r", capabilities, scope_choices: [] } });
+  const access = (capabilities: Array<"chat" | "manage_access" | "manage_settings">) => async () => ({ kind: "access" as const, access: { access_status: "approved" as const, role: "r", capabilities, scope_choices: [] } });
   it("refuses a person without manage_access", async () => {
     await act(async () => { render(<AdminGate dependencies={{ load: access(["chat"]), client: fakeClient() }} />); });
     expect(screen.getByRole("alert").textContent).toBe("You do not have permission to manage access.");
   });
+  it("opens app settings only with manage_settings", async () => {
+    const withSettings = async () => ({ kind: "access" as const, access: { access_status: "approved" as const, role: "r", capabilities: ["manage_settings" as const], scope_choices: [] } });
+    await act(async () => { render(<AdminGate capability="manage_settings" dependencies={{ load: withSettings, client: fakeClient() }} />); });
+    expect(screen.getByRole("heading", { name: "App settings" })).toBeTruthy();
+    cleanup();
+    await act(async () => { render(<AdminGate capability="manage_settings" dependencies={{ load: access(["manage_access"]), client: fakeClient() }} />); });
+    expect(screen.getByRole("alert").textContent).toBe("You do not have permission to manage settings.");
+  });
   it("opens settings with manage_access", async () => {
     await act(async () => { render(<AdminGate dependencies={{ load: access(["manage_access"]), client: fakeClient() }} />); });
     expect(screen.getByRole("heading", { name: "Access settings" })).toBeTruthy();
-    expect(within(screen.getByRole("tablist")).getAllByRole("tab")).toHaveLength(4);
+    expect(within(screen.getByRole("tablist")).getAllByRole("tab")).toHaveLength(5);
   });
 });
 
@@ -265,5 +289,106 @@ describe("admin client", () => {
     await createAdminClient(fetchImpl).users("cur", "pending");
     expect(fetchImpl).toHaveBeenCalledWith("/api/v1/admin/users?page_size=50&approval_status=pending&cursor=cur", expect.anything());
     expect((await createAdminClient(fetchImpl).updateRole("../x", { name_key: "a", active: true, capabilities: [], grants: [], expected_version: 0, expected_policy_version: 0 })).kind).toBe("error");
+  });
+});
+
+describe("staff mapping", () => {
+  const pick = async (label: string, value: string) => act(async () => { fireEvent.change(screen.getByLabelText(label), { target: { value } }); });
+  async function open(client: AdminClient, users: UserItem[] = [staffUser()], onSaved = vi.fn()) {
+    await act(async () => { render(<StaffMapping client={client} users={users} onSignedOut={vi.fn()} onSaved={onSaved} />); });
+    await pick("Person", USER);
+    await pick("Dataset and site", "byd-leads-new/north");
+    await pick("Staff name", "Sam");
+    await click("Search staff");
+    return onSaved;
+  }
+  it("saves only a server-listed staff record, after review, and shows success after the server saves", async () => {
+    const client = fakeClient({ options: vi.fn(async () => ok(searchOptions)) });
+    const onSaved = await open(client, [staffUser({ mappings: [{ dataset: "byd-leads-new", site: "north", version: 4 }] })]);
+    expect(client.options).toHaveBeenCalledWith({ dataset: "byd-leads-new", site: "north", staff_name: "Sam" });
+    expect((screen.getByRole("button", { name: "Review mapping" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { fireEvent.click(screen.getByLabelText("Sam Li")); });
+    await click("Review mapping");
+    expect(client.mapStaff).not.toHaveBeenCalled();
+    await click("Confirm and save");
+    expect(client.mapStaff).toHaveBeenCalledWith(USER, "byd-leads-new", { expected_policy_version: 9, expected_version: 4, site: "north", staff_handle: "h-sli" });
+    expect(screen.getByRole("status").textContent).toContain("The server confirmed the save");
+    expect(onSaved).toHaveBeenCalled();
+  });
+  it("shows no success and reloads when the server refuses or the version is stale", async () => {
+    const client = fakeClient({ options: vi.fn(async () => ok(searchOptions)), mapStaff: vi.fn(async () => err("version_conflict")) });
+    const onSaved = await open(client);
+    await act(async () => { fireEvent.click(screen.getByLabelText("Sam Lee")); });
+    await click("Review mapping"); await click("Confirm and save");
+    expect(screen.getByRole("alert").textContent).toContain("changed since you opened it");
+    expect(screen.queryByText(/server confirmed the save/)).toBeNull();
+    expect(onSaved).toHaveBeenCalled();
+    expect(screen.queryByLabelText("Sam Lee")).toBeNull();
+  });
+  it("cannot save when the staff directory is unavailable", async () => {
+    const client = fakeClient({ options: vi.fn(async () => ok({ ...searchOptions, staff_available: false, staff: [] })) });
+    await open(client);
+    expect(screen.getByText(/staff directory is not available/)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Review mapping" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("offers only people who have an assigned-records grant", async () => {
+    await act(async () => { render(<StaffMapping client={fakeClient()} users={[user()]} onSignedOut={vi.fn()} onSaved={vi.fn()} />); });
+    expect(screen.getByText(/No approved person has an assigned-records grant/)).toBeTruthy();
+  });
+  it("sends the allowed query keys, CSRF and a checked body", async () => {
+    const calls: Array<[string, RequestInit | undefined]> = [];
+    const fetchImpl = (async (path: string, init?: RequestInit) => {
+      calls.push([path, init]);
+      if (path === "/api/v1/csrf") return new Response(JSON.stringify({ schema_version: 1, request_id: RID, data: { csrf_token: "abcdefghijklmnopqrstuvwxyz012345" } }), { status: 200 });
+      return new Response(JSON.stringify({ schema_version: 1, request_id: RID, data: { id: RID, version: 0, policy_version: 8, site: "north" } }), { status: 200 });
+    }) as typeof fetch;
+    const client = createAdminClient(fetchImpl);
+    const result = await client.mapStaff(USER, "byd-leads-new", { expected_policy_version: 7, expected_version: null, site: "north", staff_handle: "h" });
+    expect(result.kind).toBe("ok");
+    expect(calls[1][0]).toBe(`/api/v1/admin/users/${USER}/identity-mappings/byd-leads-new`);
+    expect(calls[1][1]?.method).toBe("PUT");
+    expect((calls[1][1]?.headers as Record<string, string>)["x-csrf-token"]).toBe("abcdefghijklmnopqrstuvwxyz012345");
+    await client.options({ dataset: "byd-panel", site: "north", staff_name: "Sam" });
+    expect(calls.at(-1)?.[0]).toBe("/api/v1/admin/access-options?dataset=byd-panel&site=north&staff_name=Sam");
+  });
+});
+
+describe("app settings", () => {
+  async function open(client = fakeClient()) {
+    await act(async () => { render(<SettingsAdmin client={client} onSignedOut={vi.fn()} />); });
+    return client;
+  }
+  it("shows unreviewed values as unavailable and gives them no input", async () => {
+    await open();
+    expect(screen.getByText(/Data retention periods: not set/)).toBeTruthy();
+    expect(screen.getByText(/Small-group disclosure: off/)).toBeTruthy();
+    expect(screen.queryByLabelText(/retention/i)).toBeNull();
+    expect(screen.getAllByRole("textbox")).toHaveLength(1);
+  });
+  it("saves a time zone and removed alias only after review, and shows success after the server saves", async () => {
+    const client = await open();
+    await act(async () => { fireEvent.change(screen.getByLabelText("Reporting time zone for north"), { target: { value: "Australia/Melbourne" } }); });
+    await act(async () => { fireEvent.click(screen.getByLabelText("Keep N1")); });
+    await click("Review changes");
+    expect(client.saveSettings).not.toHaveBeenCalled();
+    await click("Confirm and save");
+    expect(client.saveSettings).toHaveBeenCalledWith({ expected_policy_version: 7, expected_version: 2, setting: { setting_id: "sites", sites: [{ site_id: "north", aliases: ["North Branch"], timezone: "Australia/Melbourne" }] } });
+    expect(screen.getByRole("status").textContent).toContain("The server confirmed the save");
+  });
+  it("refuses a malformed time zone before sending", async () => {
+    const client = await open();
+    await act(async () => { fireEvent.change(screen.getByLabelText("Reporting time zone for north"), { target: { value: "../etc" } }); });
+    expect(screen.getByRole("alert").textContent).toContain("time zone name");
+    expect((screen.getByRole("button", { name: "Review changes" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(client.saveSettings).not.toHaveBeenCalled();
+  });
+  it("reloads current values and shows no success after a stale save", async () => {
+    const client = fakeClient({ saveSettings: vi.fn(async () => err("version_conflict")) });
+    await open(client);
+    await act(async () => { fireEvent.change(screen.getByLabelText("Reporting time zone for north"), { target: { value: "UTC" } }); });
+    await click("Review changes"); await click("Confirm and save");
+    expect(screen.getByRole("alert").textContent).toContain("changed since you opened it");
+    expect(client.settings).toHaveBeenCalledTimes(2);
+    expect((screen.getByLabelText("Reporting time zone for north") as HTMLInputElement).value).toBe("");
   });
 });

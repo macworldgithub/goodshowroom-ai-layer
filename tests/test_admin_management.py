@@ -53,6 +53,11 @@ def _token(signing_key, actor, login, method, path, query=b"", body=b""):
 
 
 def _make_app(env, signing_key):
+    from tests.test_admin_configuration import MappingCollection
+
+    env.client.database.collections.setdefault(
+        "identity_mappings", MappingCollection("identity_mappings")
+    )
     service = AdminManagement(env.db, _verifier(signing_key), env.auth, lambda: NOW)
     app = create_app(Settings(), admin_management=service)
     app.state.cursor_codec = CursorCodec(Fernet.generate_key(), clock=lambda: NOW)
@@ -937,3 +942,47 @@ async def test_admin_management_rejects_tampered_body_and_extra_fields(
         )
         assert resp_extra.status_code == 422
         assert resp_extra.json()["error"]["code"] == ErrorCode.INVALID_REQUEST.value
+
+
+@pytest.mark.asyncio
+async def test_list_admin_users_returns_active_mapping_version(env, signing_key):
+    from goodshowroom_ai.storage.identities import SourceReference
+    from goodshowroom_ai.storage.settings import IdentityMapping
+
+    app = _make_app(env, signing_key)
+    staff = seed_user(env.client, role=env.role, email="mapped@example.test")
+    mapping = IdentityMapping(
+        id=uuid4(),
+        version=3,
+        user_id=staff.id,
+        source_ref=SourceReference(
+            database="byd-leads-new",
+            collection="users",
+            key_field="_id",
+            key_type="objectid",
+            key_value="abcdef0123456789abcdef01",
+        ),
+        active=True,
+        sites=("site_a",),
+        verified_by=env.actor.id,
+        verified_at=NOW,
+        created_at=NOW,
+        updated_at=NOW,
+    )
+    store(env.client.database["identity_mappings"], mapping)
+
+    path = "/v1/admin/users"
+    query = b"approval_status=approved&page_size=10"
+    tok = _token(signing_key, env.actor, env.login, "GET", path, query=query)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test.invalid"
+    ) as http:
+        resp = await http.get(
+            f"{path}?{query.decode()}", headers={"authorization": f"Bearer {tok}"}
+        )
+    assert resp.status_code == 200, resp.text
+    by_id = {i["id"]: i for i in resp.json()["data"]["items"]}
+    assert by_id[str(staff.id)]["mappings"] == [
+        {"dataset": "byd-leads-new", "site": "site_a", "version": 3}
+    ]
+    assert by_id[str(env.actor.id)]["mappings"] == []

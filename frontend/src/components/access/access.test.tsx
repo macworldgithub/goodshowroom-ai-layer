@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { loadOwnAccess, requestAccess, type AccessResult, type OwnAccess, type RequestResult } from "../../lib/access-client";
 import { AccessGate } from "./access-gate";
-import { signInErrorText } from "./access-screens";
+import { WrongSiteScreen, signInErrorText } from "./access-screens";
 
 const RID = "8a7f6c1e-1d2b-4c3d-9e8f-0a1b2c3d4e5f";
 const REQ = "1b2c3d4e-5f60-4718-8a9b-0c1d2e3f4a5b";
@@ -136,11 +136,11 @@ describe("AccessGate", () => {
     expect(screen.getByText(/Contact your Good Showroom administrator/)).toBeTruthy();
   });
 
-  it("opens the shell for an approved user with scope and a disconnected composer", async () => {
+  it("opens the chat for an approved user with scope and a usable composer", async () => {
     await gate([{ kind: "access", access: approved }]);
     expect(screen.getByTestId("scope-label").textContent).toBe("Scope: site-north");
-    expect(screen.getByText("Your access is approved. Chat history and answers arrive in a later update.")).toBeTruthy();
-    expect((screen.getByLabelText("Your question") as HTMLTextAreaElement).disabled).toBe(true);
+    expect(screen.getByText("Ask a question about your permitted data to start a saved chat.")).toBeTruthy();
+    expect((screen.getByLabelText("Your question") as HTMLTextAreaElement).disabled).toBe(false);
   });
 
   it("states when an approved role has no chat", async () => {
@@ -150,7 +150,8 @@ describe("AccessGate", () => {
 
   it("clears protected state on session loss and on sign out", async () => {
     const { endSession } = await gate([{ kind: "access", access: approved }, { kind: "signed_out" }]);
-    await act(async () => { fireEvent.click(screen.getAllByRole("button", { name: "Sign out" })[0]); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Account menu/ })); });
+    await act(async () => { fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" })); });
     expect(endSession).toHaveBeenCalledOnce();
     expect(screen.getByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(screen.queryByTestId("scope-label")).toBeNull();
@@ -167,5 +168,11 @@ describe("AccessGate", () => {
     expect(screen.getByRole("alert").textContent).toBe("The data source is unavailable.");
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); });
     expect(screen.getByTestId("scope-label")).toBeTruthy();
+  });
+
+  it("shows a link to the configured site origin when opened on another host", () => {
+    render(<WrongSiteScreen siteOrigin="http://localhost:3000" path="/admin/access" />);
+    const link = screen.getByRole("link", { name: "Open http://localhost:3000" });
+    expect(link.getAttribute("href")).toBe("http://localhost:3000/admin/access");
   });
 });

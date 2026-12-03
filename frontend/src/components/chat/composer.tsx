@@ -49,25 +49,27 @@ export function Composer({ value, onValueChange, onSubmit, busy = false, unavail
   const helpId = `${id}-help`;
   const countId = `${id}-count`;
   return (
-    <form onSubmit={onFormSubmit} className="flex flex-col gap-2" aria-label="Send a message">
-      <label htmlFor={`${id}-input`} className="text-sm font-medium text-slate-900">Your question</label>
+    <form onSubmit={onFormSubmit} aria-label="Send a message"
+      className="flex flex-col gap-1 rounded-3xl border border-[#E2E5E3] bg-[#F1F3F2] px-4 pt-3 pb-2 shadow-[0_8px_30px_rgba(24,24,27,0.08)] focus-within:border-[#65A30D] focus-within:shadow-[0_8px_30px_rgba(101,163,13,0.14)]">
+      <label htmlFor={`${id}-input`} className="sr-only">Your question</label>
       <textarea
         id={`${id}-input`}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
         onKeyDown={onKeyDown}
         disabled={unavailable}
-        rows={2}
+        rows={1}
+        placeholder={unavailable ? "" : "Ask about leads, sites or results"}
         aria-describedby={`${helpId} ${countId}`}
         aria-invalid={over || undefined}
-        className="field-sizing-content max-h-48 min-h-[44px] w-full resize-none rounded-lg border border-slate-300 bg-white p-3 text-base leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:bg-slate-100 disabled:text-slate-500"
+        className="field-sizing-content max-h-52 min-h-[44px] w-full resize-none border-0 bg-transparent px-1 py-2 text-base leading-6 text-[#18181B] placeholder:text-[#52525B] focus:outline-none disabled:cursor-not-allowed disabled:text-[#52525B]"
       />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p id={helpId} className="text-sm text-slate-600">
-          {unavailable ? unavailableReason : "Press Enter to send. Press Shift+Enter for a new line."}
+      <div className="flex items-center justify-between gap-3">
+        <p id={helpId} className="min-w-0 text-xs text-[#52525B]">
+          {unavailable ? unavailableReason : "Enter to send, Shift+Enter for a new line"}
         </p>
-        <div className="flex items-center gap-3">
-          <p id={countId} className={cn("text-sm tabular-nums", over ? "font-semibold text-red-800" : "text-slate-600")}>
+        <div className="flex shrink-0 items-center gap-3">
+          <p id={countId} className={cn("text-xs tabular-nums", over ? "font-semibold text-red-800" : "text-[#52525B]")}>
             <span aria-hidden="true">{count.toLocaleString("en-US")} / {maxCharacters.toLocaleString("en-US")}</span>
             <span className="sr-only">{`${count} of ${maxCharacters} characters`}</span>
             {over ? <span> Too long. Remove {(count - maxCharacters).toLocaleString("en-US")}.</span> : null}
@@ -75,13 +77,16 @@ export function Composer({ value, onValueChange, onSubmit, busy = false, unavail
           <button
             type="submit"
             disabled={!canSend}
-            className="min-h-[44px] min-w-[44px] rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600"
+            aria-label="Send"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-[#65A30D] text-white transition-colors hover:bg-[#4D7C0F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:bg-[#E2E5E3] disabled:text-[#52525B]"
           >
-            Send
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 16V4" /><path d="M4.5 9.5 10 4l5.5 5.5" />
+            </svg>
           </button>
         </div>
       </div>
-      <p role="status" className="min-h-5 text-sm text-slate-700">{busy ? "Preparing your answer." : ""}</p>
+      <p role="status" className="sr-only">{busy ? "Preparing your answer." : ""}</p>
     </form>
   );
 }

@@ -39,7 +39,7 @@ const pageHeaders = [
 const nextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
-  experimental: { cpus: 1 },
+  experimental: { cpus: 1, agentUpgrade: "security" },
   // Request paths can carry chat and session identifiers. Do not log API requests or full fetch URLs.
   logging: { incomingRequests: { ignore: [/^\/api\//] }, fetches: { fullUrl: false }, browserToTerminal: false },
   async headers() {

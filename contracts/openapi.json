@@ -245,6 +245,39 @@
         "title": "AdminMappingRequest",
         "type": "object"
       },
+      "AdminMappingState": {
+        "additionalProperties": false,
+        "properties": {
+          "dataset": {
+            "enum": [
+              "byd-leads-new",
+              "byd-panel"
+            ],
+            "title": "Dataset",
+            "type": "string"
+          },
+          "site": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "title": "Site",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "dataset",
+          "site",
+          "version"
+        ],
+        "title": "AdminMappingState",
+        "type": "object"
+      },
       "AdminMutationData": {
         "additionalProperties": false,
         "properties": {
@@ -1313,6 +1346,14 @@
             "title": "Id",
             "type": "string"
           },
+          "mappings": {
+            "items": {
+              "$ref": "#/components/schemas/AdminMappingState"
+            },
+            "maxItems": 2,
+            "title": "Mappings",
+            "type": "array"
+          },
           "role_id": {
             "anyOf": [
               {
@@ -1350,7 +1391,8 @@
           "approval_status",
           "version",
           "role_id",
-          "scope_limit"
+          "scope_limit",
+          "mappings"
         ],
         "title": "AdminUserItem",
         "type": "object"

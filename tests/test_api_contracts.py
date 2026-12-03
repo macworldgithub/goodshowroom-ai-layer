@@ -440,6 +440,7 @@ def test_openapi_export_is_offline_empty_path_and_public_only():
         "AdminMappingData",
         "AdminMappingEnvelope",
         "AdminMappingRequest",
+        "AdminMappingState",
         "AdminOptionsData",
         "AdminOptionsEnvelope",
         "AdminRetentionSetting",
@@ -920,6 +921,9 @@ def test_admin_role_and_user_pages_and_mutations_round_trip():
                     "version": 1,
                     "role_id": role_id,
                     "scope_limit": [],
+                    "mappings": [
+                        {"dataset": "byd-panel", "site": "site_a", "version": 0}
+                    ],
                 }
             ],
             "next_cursor": None,

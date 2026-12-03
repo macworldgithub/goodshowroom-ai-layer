@@ -4,7 +4,9 @@ import asyncio
 from uuid import UUID
 
 from fastapi import Request
-from starlette.responses import Response
+import json
+
+from starlette.responses import Response, StreamingResponse
 
 from goodshowroom_ai.admin_access_routes import _token
 from goodshowroom_ai.admin_management_routes import _parse_uuid_param
@@ -21,6 +23,7 @@ from goodshowroom_ai.authorization import Principal
 from goodshowroom_ai.identity import IdentityDenied
 from goodshowroom_ai.own_access import OwnAccessService
 from goodshowroom_ai.own_access_routes import _response
+from goodshowroom_ai.progress import ProgressTooBusy, reset_reporter, use_reporter
 from goodshowroom_ai.responses import ResponseContext, ResponseInvalid
 from goodshowroom_ai.storage.chat_turns import TurnCommand
 from goodshowroom_ai.storage.models import utc_datetime
@@ -174,9 +177,19 @@ async def post_saved_turn(request: Request, chat_id: str):
     data = parse_contract(TurnRequest, body)
     request.state.contract_request_id = data.request_id
     context = _context(principal, session_id, data.request_id)
-    result = await _execute_until_disconnect(
-        request, api.execute(principal, context, TurnCommand(**data.model_dump()))
-    )
+    progress = getattr(request.app.state, "progress", None)
+    key = (principal.user_id, session_id, data.request_id)
+    # The reporter is set before the work task starts, so the task inherits it.
+    token = use_reporter(progress.start(key) if progress is not None else None)
+    try:
+        result = await _execute_until_disconnect(
+            request,
+            api.execute(principal, context, TurnCommand(**data.model_dump())),
+        )
+    finally:
+        reset_reporter(token)
+        if progress is not None:
+            progress.finish(key)
     if result is None:
         return Response(status_code=499, headers=SAFE_HEADERS)
     return success_response(ChatResultEnvelope(request_id=data.request_id, data=result))
@@ -196,3 +209,49 @@ async def get_saved_request(request: Request, chat_id: str, request_id: str):
         SavedRequestEnvelope, envelope.model_dump_json(warnings="error").encode()
     )
     return _response(content=checked.model_dump(mode="json"))
+
+
+_STREAM_HEADERS = {
+    **SAFE_HEADERS,
+    "Cache-Control": "no-store, no-transform",
+    "X-Accel-Buffering": "no",
+}
+
+
+async def get_saved_request_events(request: Request, chat_id: str, request_id: str):
+    """Owner-only, display-only progress for one saved turn (TICKET-059)."""
+    if await request.body():
+        raise IdentityDenied("Identity assertion denied.")
+    _, principal = await _authenticated(request, b"")
+    session_id = _parse_uuid_param(chat_id)
+    turn_request = _parse_uuid_param(request_id)
+    request.state.contract_request_id = turn_request
+    progress = getattr(request.app.state, "progress", None)
+    if progress is None:
+        raise ApiProblem(ErrorCode.SOURCE_UNAVAILABLE)
+    # The key holds the verified owner, so another user's request yields no stages.
+    stages = progress.follow((principal.user_id, session_id, turn_request))
+    try:
+        first = await anext(stages)
+    except ProgressTooBusy:
+        raise ApiProblem(ErrorCode.RATE_LIMITED) from None
+    except StopAsyncIteration:
+        first = None
+
+    async def events():
+        if first is not None:
+            yield _event("stage", {"stage": first})
+            async for stage in stages:
+                yield _event("stage", {"stage": stage})
+        yield _event("end", {})
+
+    return StreamingResponse(
+        events(), media_type="text/event-stream", headers=_STREAM_HEADERS
+    )
+
+
+def _event(name: str, data: dict) -> bytes:
+    payload = json.dumps(data, separators=(",", ":"))
+    return (
+        "event: " + name + chr(10) + "data: " + payload + chr(10) + chr(10)
+    ).encode()

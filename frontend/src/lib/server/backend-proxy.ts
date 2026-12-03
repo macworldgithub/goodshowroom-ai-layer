@@ -47,6 +47,62 @@ const renewed = new Map<string, number>();
 // One renewal at a time per login. Parallel requests share it, so they never race each other.
 const renewing = new Map<string, Promise<boolean>>();
 
+export const PROGRESS_STAGES = new Set(["received", "checking_access", "reading_data", "checking_answer", "saving"]);
+const STREAM_HEADERS = { "cache-control": "no-store, no-transform", "content-type": "text/event-stream; charset=utf-8", "x-content-type-options": "nosniff", "x-accel-buffering": "no" };
+const MAX_STREAM_BYTES = 16_384;
+const LF = String.fromCharCode(10);
+const MAX_STREAM_EVENTS = 20;
+
+/**
+ * Re-send a backend progress stream with only known stage names. Anything else
+ * (text, numbers, unknown fields) is dropped. The stream always ends with `end`.
+ */
+export function progressStream(upstream: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder("utf-8", { fatal: false });
+  const reader = upstream.getReader();
+  let buffer = "";
+  let bytes = 0;
+  let events = 0;
+  let closed = false;
+  const line = (name: string, data: string) => encoder.encode(`event: ${name}${LF}data: ${data}${LF}${LF}`);
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const finish = async () => {
+        if (closed) return;
+        closed = true;
+        controller.enqueue(line("end", "{}"));
+        controller.close();
+        await reader.cancel().catch(() => {});
+      };
+      try {
+        const { value, done } = await reader.read();
+        if (done) return finish();
+        bytes += value.length;
+        if (bytes > MAX_STREAM_BYTES) return finish();
+        buffer += decoder.decode(value, { stream: true });
+        let split: number;
+        while ((split = buffer.indexOf(LF + LF)) >= 0) {
+          const block = buffer.slice(0, split);
+          buffer = buffer.slice(split + 2);
+          const name = /^event: ([a-z]+)$/m.exec(block)?.[1];
+          if (name === "end") return finish();
+          const data = /^data: (.*)$/m.exec(block)?.[1];
+          if (name !== "stage" || !data) continue;
+          let stage: unknown;
+          try { stage = (JSON.parse(data) as { stage?: unknown }).stage; } catch { continue; }
+          if (typeof stage !== "string" || !PROGRESS_STAGES.has(stage)) continue;
+          if (++events > MAX_STREAM_EVENTS) return finish();
+          controller.enqueue(line("stage", JSON.stringify({ stage })));
+        }
+      } catch {
+        return finish();
+      }
+    },
+    async cancel() { closed = true; await reader.cancel().catch(() => {}); },
+  });
+}
+
 const SAFE_HEADERS = { "cache-control": "no-store", "content-type": "application/json", "x-content-type-options": "nosniff" };
 
 function problem(code: ErrorCode, commitUnknown = false): Response {
@@ -129,17 +185,26 @@ export function createBackendProxy(dependencies: ProxyDependencies) {
       );
     } catch { return problem("authorization_unavailable"); }
     // Only these headers reach FastAPI. Browser cookies, identity and role headers are dropped.
-    const headers: Record<string, string> = { authorization: `Bearer ${assertion}`, accept: "application/json" };
+    const headers: Record<string, string> = { authorization: `Bearer ${assertion}`, accept: route.stream ? "text/event-stream" : "application/json" };
     if (route.body === "json") headers["content-type"] = "application/json";
     let upstream: Response;
     try {
       upstream = await fetcher(`${origin}${backendPath}${search}`, {
         method: route.method, headers, body: body.length ? (body as BodyInit) : undefined,
-        redirect: "error", cache: "no-store", signal: AbortSignal.timeout(route.timeoutMs),
+        redirect: "error", cache: "no-store",
+        // A stream also stops when the browser leaves.
+        signal: route.stream ? AbortSignal.any([AbortSignal.timeout(route.timeoutMs), request.signal]) : AbortSignal.timeout(route.timeoutMs),
       });
     } catch (error) {
       if (mutation || (error instanceof Error && error.name === "TimeoutError")) return problem("deadline_exceeded", mutation);
       return problem("source_unavailable");
+    }
+    if (route.stream && upstream.status === 200) {
+      if (!(upstream.headers.get("content-type") ?? "").startsWith("text/event-stream") || !upstream.body) {
+        await upstream.body?.cancel();
+        return problem("source_unavailable");
+      }
+      return new Response(progressStream(upstream.body), { status: 200, headers: STREAM_HEADERS });
     }
     if (!PASSED_STATUSES.has(upstream.status)) { await upstream.body?.cancel(); return problem("source_unavailable"); }
     if (upstream.status === 204) return new Response(null, { status: 204, headers: { "cache-control": "no-store" } });

@@ -3,10 +3,11 @@
  * response is checked against the API contract. The CSRF token lives only in
  * memory for one write. The server decides every permission; this file never does.
  */
-import { parseApiContract, type ContractName, type components } from "./api-contracts";
+import { apiCall, INVALID as INVALID_ERROR, UUID } from "./api-call";
+import type { components } from "./api-contracts";
 
 type Schemas = components["schemas"];
-export type ApiError = Schemas["ApiError"];
+export type { ApiError } from "./api-call";
 export type ScopeGrant = Schemas["AdminScopeGrant"];
 export type ChoiceScope = Schemas["AdminChoiceScope"];
 export type AdminOptions = Schemas["AdminOptionsData"];
@@ -23,54 +24,17 @@ export type RequestPage = Schemas["AdminRequestPage"];
 export type Decision = Schemas["AdminDecisionRequest"];
 export type Preapproval = Schemas["AdminPreapprovalRequest"];
 export type MutationResult = Schemas["AdminMutationData"];
+export type MappingWrite = Schemas["AdminMappingRequest"];
+export type MappingResult = Schemas["AdminMappingData"];
+export type SettingsData = Schemas["AdminSettingsData"];
+export type SettingsWrite = Schemas["AdminSettingsRequest"];
+export type SiteSetting = Schemas["AdminSiteSetting"];
+export type OptionsQuery = { dataset: "byd-leads-new" | "byd-panel"; site: string; staff_name?: string };
 type Fetch = typeof fetch;
 
-export type CallResult<T> =
-  | { kind: "ok"; data: T }
-  | { kind: "signed_out" }
-  | { kind: "error"; error: ApiError };
+export type { CallResult } from "./api-call";
 
-const SIGNED_OUT = new Set<ApiError["code"]>(["authentication_required", "session_expired"]);
-const UNAVAILABLE: ApiError = { code: "source_unavailable", message: "The data source is unavailable.", retryable: false, commit_state: null };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-function errorOf(raw: string, status: number): ApiError {
-  try { return parseApiContract("ErrorEnvelope", raw, status).error; } catch { return UNAVAILABLE; }
-}
-
-async function call<T>(fetchImpl: Fetch, method: string, path: string, success: ContractName, body?: unknown, request?: ContractName): Promise<CallResult<T>> {
-  try {
-    const headers: Record<string, string> = { accept: "application/json" };
-    let payload: string | undefined;
-    if (method !== "GET") {
-      if (body !== undefined) {
-        payload = JSON.stringify(body);
-        // Refuse to send a body the contract would reject.
-        if (request) parseApiContract(request, payload);
-        headers["content-type"] = "application/json";
-      }
-      const token = await fetchImpl("/api/v1/csrf", { credentials: "same-origin", cache: "no-store", headers: { accept: "application/json" } });
-      const tokenRaw = await token.text();
-      if (!token.ok) {
-        const error = errorOf(tokenRaw, token.status);
-        return SIGNED_OUT.has(error.code) ? { kind: "signed_out" } : { kind: "error", error };
-      }
-      const csrf = (JSON.parse(tokenRaw) as { data?: { csrf_token?: unknown } }).data?.csrf_token;
-      if (typeof csrf !== "string" || !/^[A-Za-z0-9_-]{16,256}$/.test(csrf)) return { kind: "error", error: UNAVAILABLE };
-      headers["x-csrf-token"] = csrf;
-    }
-    const response = await fetchImpl(path, { method, credentials: "same-origin", cache: "no-store", headers, body: payload });
-    const raw = await response.text();
-    if (response.ok) {
-      const envelope = parseApiContract(success, raw, response.status) as unknown as { data: T };
-      return { kind: "ok", data: envelope.data };
-    }
-    const error = errorOf(raw, response.status);
-    return SIGNED_OUT.has(error.code) ? { kind: "signed_out" } : { kind: "error", error };
-  } catch {
-    return { kind: "error", error: UNAVAILABLE };
-  }
-}
+const call = apiCall;
 
 function page(base: string, cursor: string | null, extra: Record<string, string> = {}) {
   const query = new URLSearchParams({ page_size: "50", ...extra });
@@ -78,11 +42,15 @@ function page(base: string, cursor: string | null, extra: Record<string, string>
   return `${base}?${query.toString()}`;
 }
 
-const INVALID: CallResult<never> = { kind: "error", error: { code: "invalid_request", message: "The request is invalid.", retryable: false, commit_state: null } };
+const INVALID = { kind: "error" as const, error: INVALID_ERROR };
 
 export function createAdminClient(fetchImpl: Fetch = fetch) {
   return {
-    options: () => call<AdminOptions>(fetchImpl, "GET", "/api/v1/admin/access-options", "AdminOptionsEnvelope"),
+    options: (query?: OptionsQuery) => call<AdminOptions>(fetchImpl, "GET", query ? `/api/v1/admin/access-options?${new URLSearchParams(query)}` : "/api/v1/admin/access-options", "AdminOptionsEnvelope"),
+    mapStaff: async (userId: string, dataset: OptionsQuery["dataset"], body: MappingWrite) => !UUID.test(userId) ? INVALID
+      : call<MappingResult>(fetchImpl, "PUT", `/api/v1/admin/users/${userId}/identity-mappings/${dataset}`, "AdminMappingEnvelope", body, "AdminMappingRequest"),
+    settings: () => call<SettingsData>(fetchImpl, "GET", "/api/v1/admin/settings", "AdminSettingsEnvelope"),
+    saveSettings: (body: SettingsWrite) => call<SettingsData>(fetchImpl, "PATCH", "/api/v1/admin/settings", "AdminSettingsEnvelope", body, "AdminSettingsRequest"),
     roles: (cursor: string | null = null) => call<RolePage>(fetchImpl, "GET", page("/api/v1/admin/roles", cursor), "AdminRolePageEnvelope"),
     users: (cursor: string | null = null, status?: UserItem["approval_status"]) =>
       call<UserPage>(fetchImpl, "GET", page("/api/v1/admin/users", cursor, status ? { approval_status: status } : {}), "AdminUserPageEnvelope"),

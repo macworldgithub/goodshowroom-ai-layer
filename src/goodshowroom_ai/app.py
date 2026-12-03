@@ -44,7 +44,12 @@ from goodshowroom_ai.saved_chat_routes import (
     list_saved_chats,
     list_saved_history,
 )
-from goodshowroom_ai.saved_turn_routes import get_saved_request, post_saved_turn
+from goodshowroom_ai.progress import ProgressRegistry
+from goodshowroom_ai.saved_turn_routes import (
+    get_saved_request,
+    get_saved_request_events,
+    post_saved_turn,
+)
 from goodshowroom_ai.storage.mongo import AppDatabase, ClientFactory
 from goodshowroom_ai.temporary import TemporaryMemoryStore
 from goodshowroom_ai.temporary_chat_routes import (
@@ -202,6 +207,7 @@ def create_app(
     app.state.temporary_chats = temporary_chats
     app.state.execution_limits = DEFAULT_LIMITS
     app.state.admission = AdmissionController(limits=DEFAULT_LIMITS)
+    app.state.progress = ProgressRegistry()
     app.state.cursor_codec = (
         CursorCodec(configuration.cursor_encryption_key.get_secret_value())
         if configuration.cursor_encryption_key is not None
@@ -246,6 +252,11 @@ def create_app(
     app.add_api_route(
         "/v1/saved-chats/{chat_id}/requests/{request_id}",
         get_saved_request,
+        methods=["GET"],
+    )
+    app.add_api_route(
+        "/v1/saved-chats/{chat_id}/requests/{request_id}/events",
+        get_saved_request_events,
         methods=["GET"],
     )
     app.add_api_route("/v1/saved-chats", create_saved_chat, methods=["POST"])
