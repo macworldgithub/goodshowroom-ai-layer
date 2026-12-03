@@ -411,3 +411,40 @@ def test_invalid_optional_source_is_only_rejected_when_used():
     assert directory.available(DATASET)
     with pytest.raises(SourceUnavailable):
         directory._client(DATASET)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("attack", ["other_admin_handle", "site_swap", "self_mapping"])
+async def test_staff_mapping_rejects_replayed_swapped_or_self_targeted_handles(
+    env, signing_key, attack
+):
+    """TICKET-015: a staff handle proves nothing outside its admin, site and target."""
+    from uuid import uuid4
+
+    from goodshowroom_ai.admin_configuration import _StaffHandle
+
+    api = Api(env, signing_key)
+    options = (await api.send("GET", OPTIONS, query=QUERY)).json()["data"]
+    handle = options["staff"][0]["handle"]
+    target, site = api.staff.id, "site_a"
+    codec = api.app.state.cursor_codec
+    if attack == "other_admin_handle":
+        position = codec._decode_chat_position(handle, _StaffHandle)
+        handle = codec._encode_chat_position(
+            position.model_copy(update={"actor": uuid4()}), _StaffHandle
+        )
+    elif attack == "site_swap":
+        site = "site_b"
+    else:
+        target = api.actor.id
+    payload = {
+        "expected_version": None,
+        "expected_policy_version": api.version,
+        "site": site,
+        "staff_handle": handle,
+    }
+    path = f"/v1/admin/users/{target}/identity-mappings/{DATASET}"
+    result = await api.send("PUT", path, payload=payload)
+    assert result.status_code == 403, result.text
+    assert not env.client.database["identity_mappings"].documents
+    assert not env.client.database["audit_events"].documents

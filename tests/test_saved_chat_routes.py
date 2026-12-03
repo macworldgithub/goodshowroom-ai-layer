@@ -225,3 +225,20 @@ async def test_delete_reports_cleanup_pending_and_resumes_without_resurrection(
     assert (await chats.manage("GET", f"{path}/turns")).status_code == 404
     assert not chats.fixture.turns.documents
     assert str(chats.fixture.parent.id) not in chats.fixture.sessions.documents
+
+
+@pytest.mark.asyncio
+async def test_other_owner_cannot_read_page_or_delete_a_saved_chat(chats):
+    """TICKET-015: chat IDs are not proof of access; another owner sees nothing."""
+    assert (await chats.send("POST", chats.turn_path, chats.payload)).status_code == 200
+    chats.add_other_owner()
+    path = f"{CHATS}/{chats.fixture.parent.id}"
+    own = await chats.manage("GET", f"{path}/turns")
+    foreign = await chats.manage("GET", f"{path}/turns", other=True)
+    assert foreign.status_code == 404 and chats.payload["message"] not in foreign.text
+    assert (await chats.manage("DELETE", path, other=True)).status_code == 204
+    after = await chats.manage("GET", f"{path}/turns")
+    assert after.status_code == 200 and after.json() == {
+        **own.json(),
+        "request_id": after.json()["request_id"],
+    }
