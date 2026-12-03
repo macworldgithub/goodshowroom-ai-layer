@@ -19,10 +19,10 @@ type Props = {
 };
 
 const navItemClass = (active: boolean) =>
-  `flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] ${
+  `flex min-h-[44px] w-full items-center rounded-lg px-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] ${
     active
-      ? "bg-[#ECFCCB] font-semibold text-[#3F6212]"
-      : "font-medium text-[#18181B] hover:bg-[#ECFCCB]/70 hover:text-[#3F6212]"
+      ? "bg-[var(--gsr-selected)] font-semibold text-[var(--gsr-selected-text)]"
+      : "font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)]/70 hover:text-[var(--gsr-selected-text)]"
   }`;
 
 /**
@@ -31,20 +31,20 @@ const navItemClass = (active: boolean) =>
  */
 export function SettingsFrame({ title, navLabel, items, otherLink, children }: Props) {
   return (
-    <main className="min-h-dvh bg-[#FAFAFA] px-4 py-6 text-[#18181B] sm:py-10">
-      <div className="mx-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E2E5E3] bg-[#FAFAFA] shadow-sm">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5E3] px-6 py-4">
-          <h1 className="text-xl font-semibold tracking-tight text-[#18181B]">{title}</h1>
+    <main className="min-h-dvh bg-[var(--gsr-page)] px-4 py-6 text-[var(--gsr-text)] sm:py-10">
+      <div className="mx-auto flex w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--gsr-border)] bg-[var(--gsr-page)] shadow-sm">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--gsr-border)] px-6 py-4">
+          <h1 className="text-xl font-semibold tracking-tight text-[var(--gsr-text)]">{title}</h1>
           <Link
             href="/"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E2E5E3] px-3.5 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[var(--gsr-border)] px-3.5 text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
           >
             Back to chat
           </Link>
         </header>
 
         <div className="flex min-h-[32rem] flex-col md:flex-row">
-          <aside className="flex w-full shrink-0 flex-col justify-between gap-3 border-b border-[#E2E5E3] bg-[#F1F3F2] p-3 md:w-60 md:border-r md:border-b-0">
+          <aside className="flex w-full shrink-0 flex-col justify-between gap-3 border-b border-[var(--gsr-border)] bg-[var(--gsr-rail)] p-3 md:w-60 md:border-r md:border-b-0">
             <div role="tablist" aria-label={navLabel} className="flex flex-wrap gap-1 md:flex-col">
               {items.map((item) => (
                 <button
@@ -60,10 +60,10 @@ export function SettingsFrame({ title, navLabel, items, otherLink, children }: P
               ))}
             </div>
             {otherLink ? (
-              <div className="border-t border-[#E2E5E3] pt-2">
+              <div className="border-t border-[var(--gsr-border)] pt-2">
                 <Link
                   href={otherLink.href}
-                  className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-sm font-medium text-[#52525B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+                  className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-sm font-medium text-[var(--gsr-muted)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
                 >
                   <span>{otherLink.label}</span>
                   <span aria-hidden="true">↗</span>
@@ -72,7 +72,7 @@ export function SettingsFrame({ title, navLabel, items, otherLink, children }: P
             ) : null}
           </aside>
 
-          <div className="flex min-w-0 flex-1 flex-col gap-4 bg-[#FAFAFA] p-6">
+          <div className="flex min-w-0 flex-1 flex-col gap-4 bg-[var(--gsr-page)] p-6">
             {children}
           </div>
         </div>

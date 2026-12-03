@@ -18,7 +18,7 @@ function deferred<T>() { let resolve!: (value: T) => void; const promise = new P
 
 function makeClient(overrides: Partial<ChatClient> = {}): ChatClient {
   return {
-    followProgress: vi.fn(async () => {}),
+    followProgress: vi.fn(async () => true),
     createChat: vi.fn(async () => ok(chat())),
     sendTurn: vi.fn(async () => ok(answer())),
     requestStatus: vi.fn(async () => ok<RequestStatus>({ status: "committed", result: answer() })),
@@ -200,7 +200,7 @@ describe("progress (TICKET-059)", () => {
     let signal!: AbortSignal;
     const client = makeClient({
       sendTurn: vi.fn(() => pending.promise),
-      followProgress: vi.fn(async (_chat: string, _request: string, onStage: (stage: Stage) => void, abort: AbortSignal) => { push = onStage; signal = abort; }),
+      followProgress: vi.fn(async (_chat: string, _request: string, onStage: (stage: Stage) => void, abort: AbortSignal) => { push = onStage; signal = abort; return true; }),
     });
     await mount(client);
     await ask("How many leads?");
@@ -218,6 +218,22 @@ describe("progress (TICKET-059)", () => {
     expect(screen.getByTestId("save-state").textContent).toBe("Saved");
   });
 
+  it("returns to the fallback text when the stream breaks mid-turn", async () => {
+    const pending = deferred<CallResult<TurnData>>();
+    const stream = deferred<boolean>();
+    const client = makeClient({
+      sendTurn: vi.fn(() => pending.promise),
+      followProgress: vi.fn(async (_chat: string, _request: string, onStage: (stage: Stage) => void) => { onStage("reading_data"); return stream.promise; }),
+    });
+    await mount(client);
+    await ask("How many leads?");
+    expect(screen.getByText("Reading your permitted data.")).toBeTruthy();
+    await act(async () => stream.resolve(false));
+    expect(screen.queryByText("Reading your permitted data.")).toBeNull();
+    expect(screen.getAllByRole("status").some((node) => node.textContent === "Preparing your answer.")).toBe(true);
+    await act(async () => pending.resolve(ok(answer())));
+  });
+
   it("parses only known stages, moves forward only and stops at end", async () => {
     const LF = String.fromCharCode(10);
     const block = (name: string, data: string) => `event: ${name}${LF}data: ${data}${LF}${LF}`;
@@ -230,8 +246,10 @@ describe("progress (TICKET-059)", () => {
     const seen: Stage[] = [];
     await followProgress(fetchImpl, CHAT, CHAT2, (stage) => seen.push(stage), new AbortController().signal);
     expect(seen).toEqual(["received", "reading_data", "saving"]);
+    const cut = (async () => new Response(block("stage", '{"stage":"received"}'), { headers: { "content-type": "text/event-stream" } })) as typeof fetch;
+    await expect(followProgress(cut, CHAT, CHAT2, () => {}, new AbortController().signal)).resolves.toBe(false);
     const failing = (async () => { throw new Error("down"); }) as typeof fetch;
-    await expect(followProgress(failing, CHAT, CHAT2, () => {}, new AbortController().signal)).resolves.toBeUndefined();
+    await expect(followProgress(failing, CHAT, CHAT2, () => {}, new AbortController().signal)).resolves.toBe(false);
     const json = (async () => Response.json({})) as typeof fetch;
     await followProgress(json, CHAT, "bad", (stage) => seen.push(stage), new AbortController().signal);
     expect(seen).toHaveLength(3);

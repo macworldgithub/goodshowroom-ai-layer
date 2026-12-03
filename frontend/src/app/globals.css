@@ -1,13 +1,51 @@
 @import "tailwindcss";
 
-/* Light theme only: form controls and scrollbars stay light on a dark-mode OS. */
+/* Colour tokens. Light is the default; the Appearance setting sets data-theme. */
 :root {
   color-scheme: light;
+  --gsr-text: #18181B;
+  --gsr-muted: #52525B;
+  --gsr-page: #FAFAFA;
+  --gsr-rail: #F1F3F2;
+  --gsr-border: #E2E5E3;
+  --gsr-accent: #65A30D;
+  --gsr-accent-hover: #4D7C0F;
+  --gsr-selected: #ECFCCB;
+  --gsr-selected-text: #3F6212;
+  --gsr-card: #FFFFFF;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --gsr-text: #F4F4F5;
+  --gsr-muted: #A1A1AA;
+  --gsr-page: #111312;
+  --gsr-rail: #1A1D1B;
+  --gsr-border: #2F3531;
+  --gsr-accent: #65A30D;
+  --gsr-accent-hover: #4D7C0F;
+  --gsr-selected: #233016;
+  --gsr-selected-text: #D9F99D;
+  --gsr-card: #1A1D1B;
 }
 
 body {
   margin: 0;
-  background: #FAFAFA;
-  color: #18181B;
+  background: var(--gsr-page);
+  color: var(--gsr-text);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+/* Older screens still use a few Tailwind grey and white classes. Map them in dark mode. */
+:root[data-theme="dark"] .bg-white { background-color: var(--gsr-card); }
+:root[data-theme="dark"] .bg-slate-50,
+:root[data-theme="dark"] .bg-slate-100 { background-color: var(--gsr-rail); }
+:root[data-theme="dark"] .text-slate-900,
+:root[data-theme="dark"] .text-slate-800 { color: var(--gsr-text); }
+:root[data-theme="dark"] .text-slate-700,
+:root[data-theme="dark"] .text-slate-600,
+:root[data-theme="dark"] .text-slate-500,
+:root[data-theme="dark"] .text-slate-400 { color: var(--gsr-muted); }
+:root[data-theme="dark"] .border-slate-200,
+:root[data-theme="dark"] .border-slate-300 { border-color: var(--gsr-border); }
+:root[data-theme="dark"] .text-blue-800 { color: #BEF264; }

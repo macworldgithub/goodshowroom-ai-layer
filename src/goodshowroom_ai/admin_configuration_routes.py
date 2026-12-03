@@ -35,7 +35,9 @@ async def _authorize(request, *, method, action, query=b"", body=b""):
         query=query,
         body=body,
     )
-    await request.app.state.admission.admit_admin_request(principal.user_id)
+    await request.app.state.admission.admit_admin_request(
+        principal.user_id, read=method == "GET"
+    )
     return service, principal, decision
 
 

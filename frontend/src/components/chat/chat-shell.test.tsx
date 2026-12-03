@@ -92,7 +92,8 @@ describe("Composer", () => {
     fireEvent.submit(box().closest("form")!);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(box().value).toBe("hello");
-    expect(within(screen.getByRole("status")).getByText("Preparing your answer.")).toBeTruthy();
+    // The conversation view owns the only progress status; the composer adds none.
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("disables the box and explains why when unavailable", () => {

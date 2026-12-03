@@ -64,6 +64,21 @@ describe("SettingsModalShell", () => {
     expect(back).toHaveBeenCalledTimes(3);
   });
 
+  it("switches tabs without rebuilding the modal or reloading lists", async () => {
+    const client = fakeClient();
+    await act(async () => {
+      render(<SettingsModalShell initialSection="roles" isModal dependencies={{ load: async () => approvedAdmin, client }} />);
+    });
+    for (const name of ["People", "Requests", "App settings", "Roles"]) {
+      await act(async () => { fireEvent.click(screen.getByRole("tab", { name })); });
+    }
+    expect(replace).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe("/settings/roles");
+    expect(client.roles).toHaveBeenCalledTimes(1);
+    expect(client.users).toHaveBeenCalledTimes(1);
+    expect(client.options).toHaveBeenCalledTimes(1);
+  });
+
   it("renders standalone fallback with a home link when isModal is false", async () => {
     await act(async () => {
       render(<SettingsModalShell initialSection="app" isModal={false} dependencies={{ load: async () => approvedAdmin, client: fakeClient() }} />);

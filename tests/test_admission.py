@@ -211,3 +211,22 @@ async def test_denial_does_not_echo_user_or_chat_values(admission):
     assert str(chat_id) not in str(caught.value)
     release.set()
     await asyncio.wait_for(task, timeout=1)
+
+
+@pytest.mark.asyncio
+async def test_admin_reads_and_changes_use_separate_budgets():
+    from uuid import uuid4
+
+    from goodshowroom_ai.admission import AdmissionController
+    from goodshowroom_ai.api_http import ApiProblem
+
+    admission, user = AdmissionController(clock=lambda: 0.0), uuid4()
+    for _ in range(10):
+        await admission.admit_admin_request(user)
+    with pytest.raises(ApiProblem):
+        await admission.admit_admin_request(user)
+    # Changes are spent, but reads still have their own budget of 60.
+    for _ in range(60):
+        await admission.admit_admin_request(user, read=True)
+    with pytest.raises(ApiProblem):
+        await admission.admit_admin_request(user, read=True)

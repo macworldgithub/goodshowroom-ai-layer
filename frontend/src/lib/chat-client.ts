@@ -20,29 +20,30 @@ const LF = String.fromCharCode(10);
 
 /**
  * Follow a saved turn's display-only progress. Calls `onStage` for each known
- * stage in order. Ends quietly on any problem: progress never decides a result.
+ * stage in order. Resolves `true` only when the server sent `end`; any other
+ * stop resolves `false`. Progress never decides a result.
  */
-export async function followProgress(fetchImpl: Fetch, chatId: string, requestId: string, onStage: (stage: Stage) => void, signal: AbortSignal): Promise<void> {
-  if (!UUID.test(chatId) || !UUID.test(requestId)) return;
+export async function followProgress(fetchImpl: Fetch, chatId: string, requestId: string, onStage: (stage: Stage) => void, signal: AbortSignal): Promise<boolean> {
+  if (!UUID.test(chatId) || !UUID.test(requestId)) return false;
   try {
     const response = await fetchImpl(`/api/v1/saved-chats/${chatId}/requests/${requestId}/events`, {
       credentials: "same-origin", cache: "no-store", headers: { accept: "text/event-stream" }, signal,
     });
-    if (!response.ok || !response.body || !(response.headers.get("content-type") ?? "").startsWith("text/event-stream")) return;
+    if (!response.ok || !response.body || !(response.headers.get("content-type") ?? "").startsWith("text/event-stream")) return false;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
     let last = -1;
     for (;;) {
       const { value, done } = await reader.read();
-      if (done) return;
+      if (done) return false;
       buffer += decoder.decode(value, { stream: true });
-      if (buffer.length > 16_384) return;
+      if (buffer.length > 16_384) return false;
       let split: number;
       while ((split = buffer.indexOf(LF + LF)) >= 0) {
         const block = buffer.slice(0, split);
         buffer = buffer.slice(split + 2);
-        if (/^event: end$/m.test(block)) return;
+        if (/^event: end$/m.test(block)) return true;
         const data = /^data: (.*)$/m.exec(block)?.[1];
         if (!/^event: stage$/m.test(block) || !data) continue;
         let stage: unknown;
@@ -53,7 +54,8 @@ export async function followProgress(fetchImpl: Fetch, chatId: string, requestId
       }
     }
   } catch {
-    // Aborted or failed: the screen keeps "Preparing your answer."
+    // Aborted or failed: the caller shows "Preparing your answer." again.
+    return false;
   }
 }
 

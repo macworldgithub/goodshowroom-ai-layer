@@ -5,9 +5,9 @@ import type { AdminClient, AdminOptions, OptionsQuery, UserItem } from "../../li
 import { Alert, AlertTitle } from "../ui/alert";
 import { explainError } from "./access-admin";
 
-const primary = "min-h-[44px] rounded-lg bg-[#65A30D] px-4 text-sm font-semibold text-white hover:bg-[#4D7C0F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:bg-[#E2E5E3] disabled:text-[#52525B]";
-const secondary = "min-h-[44px] rounded-lg border border-[#E2E5E3] px-4 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:text-[#52525B]";
-const field = "min-h-[44px] rounded-lg border border-[#E2E5E3] bg-white px-3";
+const primary = "min-h-[44px] rounded-lg bg-[var(--gsr-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--gsr-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] disabled:cursor-not-allowed disabled:bg-[var(--gsr-border)] disabled:text-[var(--gsr-muted)]";
+const secondary = "min-h-[44px] rounded-lg border border-[var(--gsr-border)] px-4 text-sm font-medium text-[var(--gsr-text)] bg-[var(--gsr-card)] hover:bg-[var(--gsr-rail)] hover:border-[var(--gsr-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] disabled:cursor-not-allowed disabled:text-[var(--gsr-muted)]";
+const field = "min-h-[44px] rounded-lg border border-[var(--gsr-border)] bg-white px-3";
 const NAME = /^[\p{L}\p{N} .'-]{1,100}$/u;
 
 type Target = { dataset: OptionsQuery["dataset"]; site: string };

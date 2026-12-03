@@ -14,7 +14,7 @@ export type GrantEditorProps = {
 
 const fieldset = "rounded-lg border border-slate-300 p-3";
 const chip = "flex min-h-[44px] items-center gap-2 rounded-md px-2 text-sm text-slate-900";
-const small = "min-h-[44px] rounded-lg border border-[#E2E5E3] px-3 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:text-[#52525B]";
+const small = "min-h-[44px] rounded-lg border border-[var(--gsr-border)] px-3 text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] disabled:cursor-not-allowed disabled:text-[var(--gsr-muted)]";
 
 function CheckGroup({ label, values, selected, onToggle }: { label: string; values: string[]; selected: readonly string[]; onToggle: (value: string) => void }) {
   return (

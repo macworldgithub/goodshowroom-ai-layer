@@ -21,6 +21,8 @@ class ExecutionLimits:
     turn_seconds: float = 60.0
     turns_per_user_per_minute: int = 10
     access_requests_per_user_per_minute: int = 10
+    # Admin screens read several lists per view; reads change nothing.
+    admin_reads_per_user_per_minute: int = 60
     max_attempts: int = 1
     json_depth: int = 20
     json_nodes: int = 20_000
@@ -39,6 +41,7 @@ class ExecutionLimits:
             "output_tokens",
             "turns_per_user_per_minute",
             "access_requests_per_user_per_minute",
+            "admin_reads_per_user_per_minute",
             "max_attempts",
             "json_depth",
             "json_nodes",

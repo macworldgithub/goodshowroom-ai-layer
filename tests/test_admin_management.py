@@ -763,14 +763,15 @@ async def test_admin_management_admission_rate_limit(env, signing_key):
     async with AsyncClient(
         transport=ASGITransport(app=app), base_url="http://test.invalid"
     ) as http:
-        for _ in range(10):
+        # Reads have their own larger budget, so admin screens can load lists.
+        for _ in range(60):
             r = await http.get(
                 f"{path}?{query.decode()}",
                 headers={"authorization": f"Bearer {tok}"},
             )
             assert r.status_code == 200
 
-        # 11th request should be rate-limited (429)
+        # The 61st read in a minute is rate-limited (429)
         r_limited = await http.get(
             f"{path}?{query.decode()}",
             headers={"authorization": f"Bearer {tok}"},
@@ -986,3 +987,30 @@ async def test_list_admin_users_returns_active_mapping_version(env, signing_key)
         {"dataset": "byd-leads-new", "site": "site_a", "version": 3}
     ]
     assert by_id[str(env.actor.id)]["mappings"] == []
+
+
+@pytest.mark.asyncio
+async def test_request_decision_is_reused_once_and_only_in_the_same_request():
+    import asyncio
+
+    from goodshowroom_ai.admin_access import reuse_request_decision
+
+    owner, calls = object(), []
+
+    async def fresh():
+        calls.append(1)
+        return len(calls)
+
+    async def one_request(key):
+        first = await reuse_request_decision(owner, key, fresh)
+        second = await reuse_request_decision(owner, key, fresh)
+        third = await reuse_request_decision(owner, key, fresh)
+        return first, second, third
+
+    # Same request: the service reuses the route's result once, then reads fresh.
+    assert await asyncio.create_task(one_request("a")) == (1, 1, 2)
+    # Another request (its own task) never sees that result.
+    assert await asyncio.create_task(one_request("a")) == (3, 3, 4)
+    # A different signed request never matches.
+    assert await reuse_request_decision(owner, "b", fresh) == 5
+    assert await reuse_request_decision(owner, "c", fresh) == 6

@@ -1,13 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { loadErrorText } from "../../lib/api-call";
 import type { AdminClient, SettingsData, SiteSetting } from "../../lib/admin-client";
 import { Alert, AlertTitle } from "../ui/alert";
 import { explainError } from "./access-admin";
 import { SettingsFrame } from "./settings-frame";
 
-const primary = "min-h-[44px] rounded-lg bg-[#65A30D] px-4 text-sm font-semibold text-white hover:bg-[#4D7C0F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed disabled:bg-[#E2E5E3] disabled:text-[#52525B]";
-const secondary = "min-h-[44px] rounded-lg border border-[#E2E5E3] px-4 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]";
+const primary = "min-h-[44px] rounded-lg bg-[var(--gsr-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--gsr-accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] disabled:cursor-not-allowed disabled:bg-[var(--gsr-border)] disabled:text-[var(--gsr-muted)]";
+const secondary = "min-h-[44px] rounded-lg border border-[var(--gsr-border)] px-4 text-sm font-medium text-[var(--gsr-text)] bg-[var(--gsr-card)] hover:bg-[var(--gsr-rail)] hover:border-[var(--gsr-accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]";
 const ZONE = /^[A-Za-z][A-Za-z0-9_+/-]{0,99}$/;
 
 type Site = SiteSetting["sites"][number];
@@ -26,24 +27,28 @@ export function SettingsAdmin({ client, onSignedOut, embedded = false }: { clien
   const [notice, setNotice] = useState<Notice>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  // Latest callback, without making the loaders depend on it (no reload on parent re-render).
+  const signedOut = useRef(onSignedOut);
+  useEffect(() => { signedOut.current = onSignedOut; }, [onSignedOut]);
+
   const load = useCallback(async () => {
     const result = await client.settings();
-    if (result.kind === "signed_out") { onSignedOut(); return null; }
-    if (result.kind === "error") { setLoadError(result.error.message); return null; }
+    if (result.kind === "signed_out") { signedOut.current(); return null; }
+    if (result.kind === "error") { setLoadError(loadErrorText(result.error)); return null; }
     setLoadError(null); setData(result.data); setDraft(null); setReviewing(false);
     return result.data;
-  }, [client, onSignedOut]);
+  }, [client]);
 
   useEffect(() => {
     let active = true;
     void client.settings().then((result) => {
       if (!active) return;
-      if (result.kind === "signed_out") onSignedOut();
-      else if (result.kind === "error") setLoadError(result.error.message);
+      if (result.kind === "signed_out") signedOut.current();
+      else if (result.kind === "error") setLoadError(loadErrorText(result.error));
       else setData(result.data);
     });
     return () => { active = false; };
-  }, [client, onSignedOut]);
+  }, [client]);
 
   const siteItem = data?.settings.find((item) => item.setting.setting_id === "sites") ?? null;
   const saved = siteItem?.setting.setting_id === "sites" ? siteItem.setting.sites : [];
@@ -78,29 +83,29 @@ export function SettingsAdmin({ client, onSignedOut, embedded = false }: { clien
     <>
       {notice ? <Alert tone={notice.tone} role={notice.tone === "danger" ? "alert" : "status"}><AlertTitle>{notice.title}</AlertTitle><p>{notice.text}</p></Alert> : null}
       {loadError ? <Alert tone="danger" role="alert"><AlertTitle>Could not load</AlertTitle><p>{loadError}</p><button type="button" className={`${secondary} mt-2`} onClick={() => void load()}>Try again</button></Alert> : null}
-      {!data ? (loadError ? null : <p role="status" className="text-sm text-[#52525B]">Loading settings.</p>) : (
+      {!data ? (loadError ? null : <p role="status" className="text-sm text-[var(--gsr-muted)]">Loading settings.</p>) : (
         <>
           <section aria-label="Sites" className="flex flex-col gap-3">
-            <h2 className="text-lg font-semibold text-[#18181B]">Sites</h2>
-            {sites.length === 0 ? <p className="text-sm text-[#52525B]">No site is available for you to manage.</p> : sites.map((site) => (
-              <div key={site.site_id} className="flex flex-col gap-3 rounded-xl border border-[#E2E5E3] bg-white p-4">
-                <p className="font-semibold text-[#18181B]">{site.site_id}</p>
-                <label className="flex max-w-sm flex-col gap-1 text-sm font-medium text-[#18181B]">
+            <h2 className="text-lg font-semibold text-[var(--gsr-text)]">Sites</h2>
+            {sites.length === 0 ? <p className="text-sm text-[var(--gsr-muted)]">No site is available for you to manage.</p> : sites.map((site) => (
+              <div key={site.site_id} className="flex flex-col gap-3 rounded-xl border border-[var(--gsr-border)] bg-white p-4">
+                <p className="font-semibold text-[var(--gsr-text)]">{site.site_id}</p>
+                <label className="flex max-w-sm flex-col gap-1 text-sm font-medium text-[var(--gsr-text)]">
                   Reporting time zone for {site.site_id}
-                  <input className="min-h-[44px] rounded-lg border border-[#E2E5E3] bg-[#FAFAFA] px-3 text-[#18181B]" value={site.timezone ?? ""} maxLength={100} placeholder="Not set"
+                  <input className="min-h-[44px] rounded-lg border border-[var(--gsr-border)] bg-[var(--gsr-page)] px-3 text-[var(--gsr-text)]" value={site.timezone ?? ""} maxLength={100} placeholder="Not set"
                     onChange={(event) => edit(site.site_id, { timezone: event.target.value.trim() || null })} />
                 </label>
                 {site.aliases.length ? (
-                  <fieldset className="rounded-lg border border-[#E2E5E3] p-3">
-                    <legend className="px-1 text-sm font-semibold text-[#18181B]">Names matched to this site</legend>
+                  <fieldset className="rounded-lg border border-[var(--gsr-border)] p-3">
+                    <legend className="px-1 text-sm font-semibold text-[var(--gsr-text)]">Names matched to this site</legend>
                     {site.aliases.map((alias) => (
-                      <label key={alias} className="flex min-h-[44px] items-center gap-2 text-sm text-[#18181B]">
-                        <input type="checkbox" className="h-4 w-4 accent-[#65A30D]" checked onChange={() => edit(site.site_id, { aliases: site.aliases.filter((item) => item !== alias) })} />
+                      <label key={alias} className="flex min-h-[44px] items-center gap-2 text-sm text-[var(--gsr-text)]">
+                        <input type="checkbox" className="h-4 w-4 accent-[var(--gsr-accent)]" checked onChange={() => edit(site.site_id, { aliases: site.aliases.filter((item) => item !== alias) })} />
                         Keep {alias}
                       </label>
                     ))}
                   </fieldset>
-                ) : <p className="text-sm text-[#52525B]">No alias names.</p>}
+                ) : <p className="text-sm text-[var(--gsr-muted)]">No alias names.</p>}
               </div>
             ))}
             {zoneProblems.length ? <Alert tone="warning" role="alert"><AlertTitle>Fix these before saving</AlertTitle><ul className="list-disc pl-5">{zoneProblems.map((item) => <li key={item}>{item}</li>)}</ul></Alert> : null}
@@ -118,10 +123,10 @@ export function SettingsAdmin({ client, onSignedOut, embedded = false }: { clien
               </div>
             ) : null}
           </section>
-          <section aria-label="Not available yet" className="flex flex-col gap-2 rounded-xl border border-[#E2E5E3] bg-[#F1F3F2] p-4">
-            <h2 className="text-lg font-semibold text-[#18181B]">Not available yet</h2>
-            <p className="text-sm text-[#52525B]">These values have no approved policy. They cannot be changed here.</p>
-            <ul className="list-disc pl-5 text-sm text-[#52525B]">
+          <section aria-label="Not available yet" className="flex flex-col gap-2 rounded-xl border border-[var(--gsr-border)] bg-[var(--gsr-rail)] p-4">
+            <h2 className="text-lg font-semibold text-[var(--gsr-text)]">Not available yet</h2>
+            <p className="text-sm text-[var(--gsr-muted)]">These values have no approved policy. They cannot be changed here.</p>
+            <ul className="list-disc pl-5 text-sm text-[var(--gsr-muted)]">
               {hasRetention ? <li>Data retention periods: not set.</li> : null}
               <li>Small-group disclosure: off, so some breakdowns stay hidden.</li>
             </ul>

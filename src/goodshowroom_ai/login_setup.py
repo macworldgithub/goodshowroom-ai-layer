@@ -122,11 +122,13 @@ def build_login_services(settings, db, memory=None):
             try:
                 if verifier.locked:
                     return False
-                policy = await db.load_authorization_policy(principal)
+                login = await db.load_login_state(principal)
                 return (
                     not verifier.locked
-                    and policy.login.generation == principal.generation
-                    and policy.login.valid(clock())
+                    and login is not None
+                    and login.user_id == principal.user_id
+                    and login.generation == principal.generation
+                    and login.valid(clock())
                 )
             except Exception:
                 return False

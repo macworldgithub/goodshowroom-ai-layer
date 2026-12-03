@@ -7,6 +7,7 @@ from pydantic import Field
 
 from goodshowroom_ai.access_management import AccessManagement, within_scope
 from goodshowroom_ai.admin_access import (
+    reuse_request_decision,
     RecordHandlePosition,
     _RecordHandlePayload,
 )
@@ -124,6 +125,15 @@ class AdminManagement:
         self._management = AccessManagement(db, authorization, clock)
 
     async def authorize(self, token, *, method, path, query=b"", body=b""):
+        return await reuse_request_decision(
+            self,
+            (token, method, path, query, body),
+            lambda: self._authorize_fresh(
+                token, method=method, path=path, query=query, body=body
+            ),
+        )
+
+    async def _authorize_fresh(self, token, *, method, path, query, body):
         context = OwnAccessService._context(token)
         async with self._db.snapshot_transaction(context) as tx:
             claims = await self._verifier.verify(

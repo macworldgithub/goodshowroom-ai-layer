@@ -3,7 +3,7 @@
 import Link from "next/link";
 
 import { useEffect, useMemo, useState } from "react";
-import { loadOwnAccess } from "../../lib/access-client";
+import { cachedAccess, loadOwnAccess } from "../../lib/access-client";
 import { createAdminClient, type AdminClient } from "../../lib/admin-client";
 import { renewLogin, useLoginRenewal } from "../../lib/login-renewal";
 import { AccessAdmin } from "./access-admin";
@@ -26,14 +26,18 @@ export function AdminGate({ capability = "manage_access", dependencies = {} }: {
       if (result.kind === "error" && result.error.code === "authorization_unavailable" && await renew()) return load();
       return result;
     };
-    void check().then((result) => {
+    const known = dependencies.load ? null : cachedAccess();
+    void Promise.resolve(known).then((access) => {
+      if (active && access) setView(access.access_status === "approved" && access.capabilities.includes(capability) ? "allowed" : "denied");
+      return check();
+    }).then((result) => {
       if (!active) return;
       if (result.kind === "signed_out") setView("signed_out");
       else if (result.kind === "error") setView("problem");
       else setView(result.access.access_status === "approved" && result.access.capabilities.includes(capability) ? "allowed" : "denied");
     });
     return () => { active = false; };
-  }, [load, renew, capability]);
+  }, [load, renew, capability, dependencies.load]);
 
   const settings = capability === "manage_settings";
   if (view === "allowed") return settings ? <SettingsAdmin client={client} onSignedOut={() => setView("signed_out")} /> : <AccessAdmin client={client} onSignedOut={() => setView("signed_out")} />;

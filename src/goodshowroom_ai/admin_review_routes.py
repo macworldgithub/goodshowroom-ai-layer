@@ -142,7 +142,9 @@ async def _review(request, chat_id=None):
         principal = await api.principal(
             token, request.method, request.url.path, b"", query=query
         )
-        await request.app.state.admission.admit_admin_request(principal.user_id)
+        await request.app.state.admission.admit_admin_request(
+            principal.user_id, read=True
+        )
         owner, page = _filters(query, date_filters=chat_id is None)
         decision = await api.authorize(principal, owner)
         if chat_id is None:

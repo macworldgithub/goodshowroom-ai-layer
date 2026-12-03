@@ -42,7 +42,7 @@ async def list_admin_users(request: Request):
         raise ApiProblem(ErrorCode.PERSISTENCE_FAILED)
     path = request.url.path
     principal, _ = await service.authorize(token, method="GET", path=path, query=query)
-    await request.app.state.admission.admit_admin_request(principal.user_id)
+    await request.app.state.admission.admit_admin_request(principal.user_id, read=True)
     try:
         pairs = parse_qsl(query.decode("ascii"), strict_parsing=True, max_num_fields=3)
         values = dict(pairs)
@@ -89,7 +89,7 @@ async def list_admin_roles(request: Request):
         raise ApiProblem(ErrorCode.PERSISTENCE_FAILED)
     path = request.url.path
     principal, _ = await service.authorize(token, method="GET", path=path, query=query)
-    await request.app.state.admission.admit_admin_request(principal.user_id)
+    await request.app.state.admission.admit_admin_request(principal.user_id, read=True)
     try:
         pairs = parse_qsl(query.decode("ascii"), strict_parsing=True, max_num_fields=3)
         values = dict(pairs)

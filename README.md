@@ -36,6 +36,9 @@ Install Python 3.13 with uv, and Node.js 24 with npm.
 ```powershell
 # Terminal 1: backend on http://127.0.0.1:8000
 uv sync --locked
+# Auto-reload on code changes (recommended for development):
+uv run --locked uvicorn goodshowroom_ai.asgi:app --reload --host 127.0.0.1 --port 8000
+# Or without reload:
 uv run --locked python -m goodshowroom_ai
 
 # Terminal 2: frontend on http://localhost:3000
@@ -43,6 +46,8 @@ cd frontend
 npm ci
 npm run dev
 ```
+
+Run one backend process only, on port 8000 (the frontend proxy expects it). Temporary chats and progress live in that one process, so do not add `--workers`. Stop any running backend before you start another.
 
 Set `NEXTAUTH_URL=http://localhost:3000` and open exactly that address. The frontend refuses other hosts, such as `127.0.0.1:3000`.
 

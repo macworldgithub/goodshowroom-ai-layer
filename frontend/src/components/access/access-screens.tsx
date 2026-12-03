@@ -17,16 +17,16 @@ export function signInErrorText(code: string | null | undefined): string | null 
   return Object.hasOwn(SIGN_IN_ERRORS, code) ? SIGN_IN_ERRORS[code] : DEFAULT_SIGN_IN_ERROR;
 }
 
-const button = "min-h-[44px] rounded-lg px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] disabled:cursor-not-allowed";
-const primary = `${button} bg-[#65A30D] text-white hover:bg-[#4D7C0F] disabled:bg-[#E2E5E3] disabled:text-[#52525B]`;
-const secondary = `${button} border border-[#E2E5E3] text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212]`;
+const button = "min-h-[44px] rounded-lg px-5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] disabled:cursor-not-allowed";
+const primary = `${button} bg-[var(--gsr-accent)] text-white hover:bg-[var(--gsr-accent-hover)] disabled:bg-[var(--gsr-border)] disabled:text-[var(--gsr-muted)]`;
+const secondary = `${button} border border-[var(--gsr-border)] text-[var(--gsr-text)] bg-[var(--gsr-card)] hover:bg-[var(--gsr-rail)] hover:border-[var(--gsr-accent)]`;
 
 function Frame({ title, children }: { title: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh max-w-xl items-center px-4 py-12">
-      <section className="flex w-full flex-col gap-4 rounded-xl border border-[#E2E5E3] bg-white p-6 sm:p-8" aria-labelledby="access-title">
-        <p className="text-sm font-semibold text-[#3F6212]">Good Showroom AI</p>
-        <h1 id="access-title" className="text-2xl font-semibold tracking-tight text-[#18181B]">{title}</h1>
+      <section className="flex w-full flex-col gap-4 rounded-xl border border-[var(--gsr-border)] bg-white p-6 sm:p-8" aria-labelledby="access-title">
+        <p className="text-sm font-semibold text-[var(--gsr-selected-text)]">Good Showroom AI</p>
+        <h1 id="access-title" className="text-2xl font-semibold tracking-tight text-[var(--gsr-text)]">{title}</h1>
         {children}
       </section>
     </main>

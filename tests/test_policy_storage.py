@@ -352,3 +352,21 @@ async def test_policy_loader_fails_closed_when_user_role_or_login_is_missing():
 
 def test_installed_pymongo_transaction_start_is_async():
     assert inspect.iscoroutinefunction(AsyncClientSession.start_transaction)
+
+
+@pytest.mark.asyncio
+async def test_login_state_reads_only_the_login_and_incident_state():
+    database, client, principal = connected_fake()
+
+    login = await database.load_login_state(principal)
+
+    assert login.id == principal.login_id and login.user_id == principal.user_id
+    assert client.session.options["read_concern"] == ReadConcern("snapshot")
+    assert not client.database["roles"].find_calls
+    assert not client.database["identity_mappings"].find_calls
+    with pytest.raises(AuthorizationDenied):
+        await database.load_login_state(str(uuid4()))
+    other = principal.model_copy(update={"user_id": uuid4()})
+    with pytest.raises(AuthorizationDenied):
+        await database.load_login_state(other)
+    assert_no_writes(client.database)

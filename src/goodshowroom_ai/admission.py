@@ -32,6 +32,7 @@ class AdmissionController:
         self._next_sweep = 0.0
         self._access_requests: dict[UUID, deque[float]] = {}
         self._admin_requests: dict[UUID, deque[float]] = {}
+        self._admin_reads: dict[UUID, deque[float]] = {}
         self._saved_status_requests: dict[UUID, deque[float]] = {}
         self._saved_chat_requests: dict[UUID, deque[float]] = {}
         self._temporary_requests: dict[UUID, deque[float]] = {}
@@ -40,9 +41,20 @@ class AdmissionController:
         """Rate-limit an already authenticated user before access mutations."""
         await self._admit_access_window(user_id, self._access_requests)
 
-    async def admit_admin_request(self, user_id: UUID):
-        """Limit administrator operations separately from own-access requests."""
-        await self._admit_access_window(user_id, self._admin_requests)
+    async def admit_admin_request(self, user_id: UUID, *, read: bool = False):
+        """Limit administrator operations separately from own-access requests.
+
+        Reads (lists, options, settings, review) get a larger budget than
+        changes, so moving between admin screens is not refused.
+        """
+        if read:
+            await self._admit_access_window(
+                user_id,
+                self._admin_reads,
+                self._limits.admin_reads_per_user_per_minute,
+            )
+        else:
+            await self._admit_access_window(user_id, self._admin_requests)
 
     async def admit_saved_chat(self, user_id: UUID):
         await self._admit_access_window(user_id, self._saved_chat_requests)
@@ -54,7 +66,7 @@ class AdmissionController:
         """Limit temporary create, status and end calls apart from saved chats."""
         await self._admit_access_window(user_id, self._temporary_requests)
 
-    async def _admit_access_window(self, user_id, windows):
+    async def _admit_access_window(self, user_id, windows, limit=None):
         if type(user_id) is not UUID:
             raise ApiProblem(ErrorCode.INVALID_REQUEST)
         async with self._guard:
@@ -66,7 +78,12 @@ class AdmissionController:
                 if not timestamps:
                     windows.pop(known_user, None)
             timestamps = windows.setdefault(user_id, deque())
-            if len(timestamps) >= self._limits.access_requests_per_user_per_minute:
+            maximum = (
+                self._limits.access_requests_per_user_per_minute
+                if limit is None
+                else limit
+            )
+            if len(timestamps) >= maximum:
                 raise ApiProblem(ErrorCode.RATE_LIMITED)
             timestamps.append(now)
 

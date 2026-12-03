@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { loadOwnAccess, requestAccess, type AccessResult, type OwnAccess, type RequestResult } from "../../lib/access-client";
+import { cachedAccess, clearAccessCache, loadOwnAccess, requestAccess, type AccessResult, type OwnAccess, type RequestResult } from "../../lib/access-client";
 import { AccessGate } from "./access-gate";
 import { WrongSiteScreen, signInErrorText } from "./access-screens";
 
@@ -15,6 +15,19 @@ const csrf = () => json({ schema_version: 1, request_id: RID, data: { csrf_token
 const created = (status: number) => json({ schema_version: 1, request_id: RID, data: { id: REQ, status: "pending" } }, status);
 
 describe("access client", () => {
+  it("keeps a tab-only display cache that expires, is checked and clears on refusal", async () => {
+    clearAccessCache();
+    await loadOwnAccess(async () => own({ access_status: "approved", role: "admin", capabilities: ["chat"] }));
+    expect(cachedAccess()?.capabilities).toEqual(["chat"]);
+    expect(cachedAccess(Date.now() + 16 * 60_000)).toBeNull();
+    await loadOwnAccess(async () => own({ access_status: "approved", role: "admin", capabilities: ["chat"] }));
+    sessionStorage.setItem("gsr.access.v1", JSON.stringify({ at: Date.now(), access: { access_status: "approved", role: "x", capabilities: ["root"], scope_choices: [] } }));
+    expect(cachedAccess()).toBeNull();
+    await loadOwnAccess(async () => own({ access_status: "approved", role: "admin", capabilities: ["chat"] }));
+    await loadOwnAccess(async () => error("authentication_required", "Please sign in.", 401));
+    expect(cachedAccess()).toBeNull();
+  });
+
   it("reads own access and checks the contract", async () => {
     const fetchImpl = vi.fn(async () => own({ access_status: "pending" }));
     expect(await loadOwnAccess(fetchImpl)).toEqual({ kind: "access", access: { access_status: "pending", role: null, capabilities: [], scope_choices: [] } });

@@ -40,6 +40,29 @@ const FOCUSABLE = "a[href], button:not([disabled]), textarea:not([disabled]), in
  * the mode and scope, a scrolling conversation and a composer slot. It holds no chat data and
  * writes nothing to browser storage.
  */
+/**
+ * Short scope line. One or two sites show by name. More sites collapse to a
+ * count, and the full list opens in a small panel, so the header stays one line.
+ */
+function ScopeSummary({ label }: { label: string | null }) {
+  const sites = label ? label.split(", ") : [];
+  if (sites.length <= 2) {
+    return <p className="truncate text-sm text-[var(--gsr-muted)]" data-testid="scope-label">{label ? `Scope: ${label}` : "No scope selected"}</p>;
+  }
+  return (
+    <details className="relative text-sm">
+      <summary data-testid="scope-label"
+        className="flex min-h-[32px] cursor-pointer list-none items-center gap-1 rounded-lg border border-[var(--gsr-border)] px-2.5 text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]">
+        Scope: {sites.length} sites <span aria-hidden="true" className="text-xs text-[var(--gsr-muted)]">▾</span>
+      </summary>
+      <ul aria-label="Sites in your scope"
+        className="absolute top-full left-0 z-20 mt-1 max-h-72 w-64 overflow-y-auto rounded-xl border border-[var(--gsr-border)] bg-[var(--gsr-card)] p-2 shadow-lg">
+        {sites.map((site) => <li key={site} className="rounded-md px-2 py-1.5 text-sm text-[var(--gsr-text)]">{site}</li>)}
+      </ul>
+    </details>
+  );
+}
+
 export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeChatId, onSelectChat, onNewChat, onSignOut, headerActions, children, composer, centered = false }: WorkspaceShellProps) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -95,28 +118,28 @@ export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeCh
 
   const displayAccount = accountLabel ?? "Account";
   const sidebarFooter = (headerActions || accountLabel || onSignOut) ? (
-    <div ref={menuContainer} className="relative mt-auto border-t border-[#E2E5E3] pt-2">
+    <div ref={menuContainer} className="relative mt-auto border-t border-[var(--gsr-border)] pt-2">
       {menuOpen ? (
         <div
           role="menu"
           aria-label="Account and settings"
-          className="absolute right-0 bottom-full left-0 z-30 mb-2 flex flex-col gap-0.5 rounded-xl border border-[#E2E5E3] bg-[#FAFAFA] p-1.5 shadow-lg"
+          className="absolute right-0 bottom-full left-0 z-30 mb-2 flex flex-col gap-0.5 rounded-xl border border-[var(--gsr-border)] bg-[var(--gsr-page)] p-1.5 shadow-lg"
         >
           {accountLabel ? (
-            <p className="truncate px-3 py-1.5 text-xs font-medium text-[#52525B]">{accountLabel}</p>
+            <p className="truncate px-3 py-1.5 text-xs font-medium text-[var(--gsr-muted)]">{accountLabel}</p>
           ) : null}
           {headerActions ? (
             <div className="flex flex-col gap-0.5" onClick={() => setMenuOpen(false)}>
               {headerActions}
             </div>
           ) : null}
-          {headerActions && onSignOut ? <div className="my-1 border-t border-[#E2E5E3]" /> : null}
+          {headerActions && onSignOut ? <div className="my-1 border-t border-[var(--gsr-border)]" /> : null}
           {onSignOut ? (
             <button
               type="button"
               role="menuitem"
               onClick={() => { setMenuOpen(false); onSignOut(); }}
-              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
             >
               <svg aria-hidden="true" viewBox="0 0 20 20" className="h-4 w-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M8 16H4.5A1.5 1.5 0 0 1 3 14.5v-9A1.5 1.5 0 0 1 4.5 4H8" />
@@ -134,15 +157,15 @@ export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeCh
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={() => setMenuOpen((open) => !open)}
-        className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+        className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#65A30D] text-xs font-semibold text-white">
+          <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[var(--gsr-accent)] text-xs font-semibold text-white">
             {displayAccount.slice(0, 1).toUpperCase()}
           </span>
-          <span className="truncate text-sm font-medium text-[#18181B]">{displayAccount}</span>
+          <span className="truncate text-sm font-medium text-[var(--gsr-text)]">{displayAccount}</span>
         </span>
-        <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-[#52525B] transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+        <svg aria-hidden="true" viewBox="0 0 20 20" className={`h-4 w-4 shrink-0 text-[var(--gsr-muted)] transition-transform ${menuOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="m6 8 4 4 4-4" />
         </svg>
       </button>
@@ -150,30 +173,30 @@ export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeCh
   ) : null;
 
   return (
-    <div className="flex h-dvh w-full bg-[#FAFAFA] text-[#18181B]">
-      <aside aria-label="Chat navigation" className="hidden w-64 shrink-0 flex-col gap-4 border-r border-[#E2E5E3] bg-[#F1F3F2] p-3 md:flex">
-        <p className="px-2 pt-1 text-base font-semibold text-[#18181B]">Good Showroom AI</p>
+    <div className="flex h-dvh w-full bg-[var(--gsr-page)] text-[var(--gsr-text)]">
+      <aside aria-label="Chat navigation" className="hidden w-64 shrink-0 flex-col gap-4 border-r border-[var(--gsr-border)] bg-[var(--gsr-rail)] p-3 md:flex">
+        <p className="px-2 pt-1 text-base font-semibold text-[var(--gsr-text)]">Good Showroom AI</p>
         {list()}
         {sidebarFooter}
       </aside>
 
       {sheetOpen ? (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-[#18181B]/50" aria-hidden="true" onClick={closeSheet} />
+          <div className="absolute inset-0 bg-[var(--gsr-text)]/50" aria-hidden="true" onClick={closeSheet} />
           <div
             ref={sheet}
             role="dialog"
             aria-modal="true"
             aria-label="Chat menu"
             onKeyDown={onSheetKeyDown}
-            className="absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] flex-col gap-4 bg-[#F1F3F2] p-4 shadow-xl"
+            className="absolute inset-y-0 left-0 flex w-[min(20rem,85vw)] flex-col gap-4 bg-[var(--gsr-rail)] p-4 shadow-xl"
           >
             <div className="flex items-center justify-between">
               <p className="text-base font-semibold">Good Showroom AI</p>
               <button
                 type="button"
                 onClick={closeSheet}
-                className="min-h-[44px] min-w-[44px] rounded-lg px-3 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+                className="min-h-[44px] min-w-[44px] rounded-lg px-3 text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
               >
                 Close menu
               </button>
@@ -192,15 +215,13 @@ export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeCh
             aria-haspopup="dialog"
             aria-expanded={sheetOpen}
             onClick={() => setSheetOpen(true)}
-            className="min-h-[44px] min-w-[44px] rounded-lg border border-[#E2E5E3] px-3 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] md:hidden"
+            className="min-h-[44px] min-w-[44px] rounded-lg border border-[var(--gsr-border)] px-3 text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] md:hidden"
           >
             Menu
           </button>
           <Badge data-testid="mode-label">{mode === "saved" ? "Saved chat" : "Temporary chat"}</Badge>
-          <p className="text-sm text-[#52525B]" data-testid="scope-label">
-            {scopeLabel ? `Scope: ${scopeLabel}` : "No scope selected"}
-          </p>
-          <p className="ml-auto text-xs text-[#52525B]" data-testid="mode-notice">{MODE_NOTICE[mode]}</p>
+          <ScopeSummary label={scopeLabel} />
+          <p className="ml-auto hidden text-xs text-[var(--gsr-muted)] sm:block" data-testid="mode-notice">{MODE_NOTICE[mode]}</p>
         </header>
 
         {centered ? (
@@ -208,7 +229,7 @@ export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeCh
             <div className="flex w-full max-w-2xl flex-col gap-6">
               {children}
               {composer}
-              <p className="text-center text-xs text-[#52525B]">Answers use only data you are allowed to see. Numbers are checked before they are shown.</p>
+              <p className="text-center text-xs text-[var(--gsr-muted)]">Answers use only data you are allowed to see. Numbers are checked before they are shown.</p>
             </div>
           </main>
         ) : (
@@ -218,9 +239,9 @@ export function WorkspaceShell({ mode, scopeLabel, accountLabel, chats, activeCh
             </main>
 
             {/* The composer floats over the end of the conversation, like a card. */}
-            <footer className="relative bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA] to-transparent px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <footer className="relative bg-gradient-to-t from-[var(--gsr-page)] via-[var(--gsr-page)] to-transparent px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <div className="mx-auto -mt-6 w-full max-w-3xl">{composer}</div>
-              <p className="mx-auto mt-2 max-w-3xl text-center text-xs text-[#52525B]">Answers use only data you are allowed to see. Numbers are checked before they are shown.</p>
+              <p className="mx-auto mt-2 max-w-3xl text-center text-xs text-[var(--gsr-muted)]">Answers use only data you are allowed to see. Numbers are checked before they are shown.</p>
             </footer>
           </>
         )}

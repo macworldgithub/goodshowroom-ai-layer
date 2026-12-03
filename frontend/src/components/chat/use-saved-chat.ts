@@ -110,9 +110,13 @@ export function useSavedChat({ client, newId, onSignedOut, onAccessChanged }: {
     if (!current) return;
     // Progress is opened here, once per send (not in an effect), and closed with the turn.
     const progress = new AbortController();
+    const live = () => alive.current && chat.current?.id === current.id && !progress.signal.aborted;
     void client.followProgress(current.id, turn.requestId, (stage) => {
-      if (alive.current && chat.current?.id === current.id) update(turn.requestId, { stage });
-    }, progress.signal);
+      if (live()) update(turn.requestId, { stage });
+    }, progress.signal).then((ended) => {
+      // A stream that broke mid-turn must not leave a stale stage on screen.
+      if (!ended && live()) update(turn.requestId, { stage: null });
+    });
     let result: CallResult<TurnData>;
     try {
       result = await client.sendTurn(current.id, turn.body);

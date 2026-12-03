@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { loadOwnAccess, type OwnAccess } from "../../lib/access-client";
+import { cachedAccess, loadOwnAccess, type OwnAccess } from "../../lib/access-client";
 import { createAdminClient, type AdminClient } from "../../lib/admin-client";
 import { renewLogin, useLoginRenewal } from "../../lib/login-renewal";
 import { AccessAdmin, type AccessTab } from "./access-admin";
 import { SettingsAdmin } from "./settings-admin";
+import { AppearanceSettings } from "./appearance-settings";
 import type { SettingsSection } from "./settings-sections";
 
 export type { SettingsSection };
@@ -15,7 +16,8 @@ export type { SettingsSection };
 type NavEntry = {
   id: SettingsSection;
   label: string;
-  capability: "manage_access" | "manage_settings";
+  /** `null` means every approved person sees it. */
+  capability: "manage_access" | "manage_settings" | null;
 };
 
 const NAV_ENTRIES: readonly NavEntry[] = [
@@ -25,6 +27,7 @@ const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "preapprovals", label: "Preapprovals", capability: "manage_access" },
   { id: "staff", label: "Staff mapping", capability: "manage_access" },
   { id: "app", label: "App settings", capability: "manage_settings" },
+  { id: "appearance", label: "Appearance", capability: null },
 ];
 
 type View =
@@ -68,21 +71,23 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
       if (result.kind === "error" && result.error.code === "authorization_unavailable" && await renew()) return load();
       return result;
     };
-    void check().then((result) => {
+    const decide = (access: OwnAccess): View => access.access_status === "approved"
+      ? { kind: "allowed", access } : { kind: "denied" };
+    // Open at once from the last known access; the background check corrects it.
+    const cached = dependencies.load ? null : cachedAccess();
+    void Promise.resolve(cached).then((known) => {
+      if (active && known) setView(decide(known));
+      return check();
+    }).then((result) => {
       if (!active) return;
       if (result.kind === "signed_out") setView({ kind: "signed_out" });
       else if (result.kind === "error") setView({ kind: "problem" });
-      else if (
-        result.access.access_status === "approved" &&
-        (result.access.capabilities.includes("manage_access") || result.access.capabilities.includes("manage_settings"))
-      ) {
-        setView({ kind: "allowed", access: result.access });
-      } else {
-        setView({ kind: "denied" });
-      }
+      else setView(decide(result.access));
     });
     return () => { active = false; };
-  }, [load, renew]);
+  }, [load, renew, dependencies.load]);
+
+  const toSignedOut = useCallback(() => setView({ kind: "signed_out" }), []);
 
   const closeModal = useCallback(() => {
     if (isModal) router.back();
@@ -99,7 +104,7 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
 
   const allowedEntries = useMemo(() => {
     if (view.kind !== "allowed") return [];
-    return NAV_ENTRIES.filter((entry) => view.access.capabilities.includes(entry.capability));
+    return NAV_ENTRIES.filter((entry) => entry.capability === null || view.access.capabilities.includes(entry.capability));
   }, [view]);
 
   const activeEntry = useMemo(() => {
@@ -107,17 +112,24 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
     return allowedEntries.find((entry) => entry.id === section) ?? allowedEntries[0];
   }, [allowedEntries, section]);
 
+  // The last access tab shown. Access data loads the first time one is opened.
+  const [openedAccessTab, setOpenedAccessTab] = useState<AccessTab | null>(null);
+  const lastAccessTab: AccessTab | null = activeEntry?.capability === "manage_access" ? (activeEntry.id as AccessTab) : openedAccessTab;
+
   const filteredEntries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return q ? allowedEntries.filter((entry) => entry.label.toLowerCase().includes(q)) : allowedEntries;
   }, [allowedEntries, search]);
 
   const accessEntries = filteredEntries.filter((entry) => entry.capability === "manage_access");
-  const appEntries = filteredEntries.filter((entry) => entry.capability === "manage_settings");
+  const appEntries = filteredEntries.filter((entry) => entry.capability !== "manage_access");
 
   function selectSection(id: SettingsSection) {
+    if (lastAccessTab) setOpenedAccessTab(lastAccessTab);
     setSection(id);
-    router.replace(`/settings/${id}`, { scroll: false });
+    // Update the address only. A router navigation would rebuild the modal and
+    // reload every list; the History API keeps it mounted (Next.js supports it).
+    window.history.replaceState(window.history.state, "", `/settings/${id}`);
   }
 
   const closeControl = isModal ? (
@@ -125,7 +137,7 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
       type="button"
       aria-label="Close settings"
       onClick={closeModal}
-      className="flex h-10 w-10 items-center justify-center rounded-lg text-lg text-[#52525B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+      className="flex h-10 w-10 items-center justify-center rounded-lg text-lg text-[var(--gsr-muted)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
     >
       ✕
     </button>
@@ -133,17 +145,17 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
     <Link
       href="/"
       aria-label="Close settings"
-      className="flex h-10 w-10 items-center justify-center rounded-lg text-lg text-[#52525B] hover:bg-[#ECFCCB] hover:text-[#3F6212] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D]"
+      className="flex h-10 w-10 items-center justify-center rounded-lg text-lg text-[var(--gsr-muted)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)]"
     >
       ✕
     </Link>
   );
 
   const navItemClass = (active: boolean) =>
-    `flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#65A30D] ${
+    `flex min-h-[40px] w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gsr-accent)] ${
       active
-        ? "bg-[#ECFCCB] font-semibold text-[#3F6212]"
-        : "font-medium text-[#18181B] hover:bg-[#ECFCCB]/70 hover:text-[#3F6212]"
+        ? "bg-[var(--gsr-selected)] font-semibold text-[var(--gsr-selected-text)]"
+        : "font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)]/70 hover:text-[var(--gsr-selected-text)]"
     }`;
 
   const modalWindow = (
@@ -152,16 +164,16 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
       aria-modal={isModal ? "true" : undefined}
       aria-label="Settings"
       onClick={(event) => event.stopPropagation()}
-      className="flex h-[min(85dvh,46rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[#E2E5E3] bg-[#FAFAFA] text-[#18181B] shadow-2xl"
+      className="flex h-[min(85dvh,46rem)] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-[var(--gsr-border)] bg-[var(--gsr-page)] text-[var(--gsr-text)] shadow-2xl"
     >
-      <header className="flex items-center justify-between border-b border-[#E2E5E3] px-6 py-3.5">
-        <h1 className="text-lg font-semibold tracking-tight text-[#18181B]">Settings</h1>
+      <header className="flex items-center justify-between border-b border-[var(--gsr-border)] px-6 py-3.5">
+        <h1 className="text-lg font-semibold tracking-tight text-[var(--gsr-text)]">Settings</h1>
         {closeControl}
       </header>
 
       {view.kind !== "allowed" ? (
         <div className="flex flex-1 flex-col items-start justify-center gap-4 p-8">
-          <p role={view.kind === "loading" ? "status" : "alert"} className="text-sm text-[#52525B]">
+          <p role={view.kind === "loading" ? "status" : "alert"} className="text-sm text-[var(--gsr-muted)]">
             {view.kind === "loading"
               ? "Checking your access."
               : view.kind === "signed_out"
@@ -175,12 +187,12 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
               <button
                 type="button"
                 onClick={closeModal}
-                className="min-h-[44px] rounded-lg border border-[#E2E5E3] px-4 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212]"
+                className="min-h-[44px] rounded-lg border border-[var(--gsr-border)] px-4 text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)]"
               >
                 Back to chat
               </button>
             ) : (
-              <Link href="/" className="inline-flex min-h-[44px] items-center rounded-lg border border-[#E2E5E3] px-4 text-sm font-medium text-[#18181B] hover:bg-[#ECFCCB] hover:text-[#3F6212]">
+              <Link href="/" className="inline-flex min-h-[44px] items-center rounded-lg border border-[var(--gsr-border)] px-4 text-sm font-medium text-[var(--gsr-text)] hover:bg-[var(--gsr-selected)] hover:text-[var(--gsr-selected-text)]">
                 Go to the home page
               </Link>
             )
@@ -188,16 +200,16 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <aside className="flex w-full shrink-0 flex-col gap-3 border-b border-[#E2E5E3] bg-[#F1F3F2] p-3 md:w-60 md:border-r md:border-b-0">
+          <aside className="flex w-full shrink-0 flex-col gap-3 border-b border-[var(--gsr-border)] bg-[var(--gsr-rail)] p-3 md:w-60 md:border-r md:border-b-0">
             <div className="relative">
-              <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-[#52525B]">⌕</span>
+              <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs text-[var(--gsr-muted)]">⌕</span>
               <input
                 type="search"
                 aria-label="Search settings"
                 placeholder="Search"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                className="min-h-[38px] w-full rounded-lg border border-[#E2E5E3] bg-[#FAFAFA] pr-3 pl-8 text-sm text-[#18181B] placeholder:text-[#52525B] focus:border-[#65A30D] focus:outline-none"
+                className="min-h-[38px] w-full rounded-lg border border-[var(--gsr-border)] bg-[var(--gsr-page)] pr-3 pl-8 text-sm text-[var(--gsr-text)] placeholder:text-[var(--gsr-muted)] focus:border-[var(--gsr-accent)] focus:outline-none"
               />
             </div>
 
@@ -220,7 +232,7 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
               ) : null}
 
               {accessEntries.length > 0 && appEntries.length > 0 ? (
-                <div className="my-2 border-t border-[#E2E5E3]" />
+                <div className="my-2 border-t border-[var(--gsr-border)]" />
               ) : null}
 
               {appEntries.map((entry) => (
@@ -237,22 +249,27 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
               ))}
 
               {filteredEntries.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-[#52525B]">No matching settings.</p>
+                <p className="px-3 py-2 text-xs text-[var(--gsr-muted)]">No matching settings.</p>
               ) : null}
             </nav>
           </aside>
 
-          <div className="min-h-0 flex-1 overflow-y-auto bg-[#FAFAFA] p-6">
+          <div className="min-h-0 flex-1 overflow-y-auto bg-[var(--gsr-page)] p-6">
             <div className="flex flex-col gap-4">
+              {activeEntry?.id === "appearance" ? <AppearanceSettings /> : null}
               {activeEntry?.id === "app" ? (
-                <SettingsAdmin embedded client={client} onSignedOut={() => setView({ kind: "signed_out" })} />
-              ) : activeEntry ? (
-                <AccessAdmin
-                  embedded
-                  controlledTab={activeEntry.id as AccessTab}
-                  client={client}
-                  onSignedOut={() => setView({ kind: "signed_out" })}
-                />
+                <SettingsAdmin embedded client={client} onSignedOut={toSignedOut} />
+              ) : null}
+              {/* Stays mounted while other sections show, so its lists load once per open. */}
+              {lastAccessTab ? (
+                <div hidden={activeEntry?.capability !== "manage_access"}>
+                  <AccessAdmin
+                    embedded
+                    controlledTab={lastAccessTab}
+                    client={client}
+                    onSignedOut={toSignedOut}
+                  />
+                </div>
               ) : null}
             </div>
           </div>
@@ -274,7 +291,7 @@ export function SettingsModalShell({ initialSection = "roles", isModal, dependen
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#FAFAFA] p-4">
+    <main className="flex min-h-dvh items-center justify-center bg-[var(--gsr-page)] p-4">
       {modalWindow}
     </main>
   );

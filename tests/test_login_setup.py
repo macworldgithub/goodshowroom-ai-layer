@@ -230,7 +230,8 @@ def test_previous_key_configuration_enforces_rotation_and_compromise(signing_key
         )
 
 
-def test_startup_loads_previous_key_and_rejects_reused_key_material(signing_key):
+@pytest.mark.asyncio
+async def test_startup_loads_previous_key_and_rejects_reused_key_material(signing_key):
     now = datetime.now(UTC)
     new_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
 
@@ -272,6 +273,29 @@ def test_startup_loads_previous_key_and_rejects_reused_key_material(signing_key)
     )
     workflow, _, _ = build_login_services(Settings(_env_file=None, **values), db)
     assert set(workflow._verifier.keys) == {KID, "old"}
+    # The identity check reads only the login, never the whole policy.
+    from uuid import uuid4
+
+    from goodshowroom_ai.authorization import Principal
+
+    principal = Principal(user_id=uuid4(), login_id=uuid4(), generation=2)
+    current = SimpleNamespace(
+        user_id=principal.user_id, generation=2, valid=lambda _now: True
+    )
+    check = workflow._authorization._check_identity
+    db.load_login_state = AsyncMock(return_value=current)
+    assert await check(principal) is True
+    for stale in (
+        SimpleNamespace(user_id=principal.user_id, generation=1, valid=lambda _n: True),
+        SimpleNamespace(user_id=uuid4(), generation=2, valid=lambda _n: True),
+        SimpleNamespace(
+            user_id=principal.user_id, generation=2, valid=lambda _n: False
+        ),
+        None,
+    ):
+        db.load_login_state = AsyncMock(return_value=stale)
+        assert await check(principal) is False
+    db.load_authorization_policy.assert_not_called()
     values["identity_public_key"] = public(signing_key)
     with pytest.raises(ValueError, match="Login configuration unavailable"):
         build_login_services(Settings(_env_file=None, **values), db)

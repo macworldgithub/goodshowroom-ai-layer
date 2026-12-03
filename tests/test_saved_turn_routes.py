@@ -419,18 +419,16 @@ async def test_progress_stream_shows_fixed_stages_to_the_owner_only(signed):
             digest=operation_digest("GET", events_path, body=b""),
         ),
     )
-    signed.app.state.progress._entries  # noqa: B018 - the owner's entry still exists
+    assert signed.app.state.progress._entries  # the owner's entry still exists
     async with AsyncClient(
         transport=ASGITransport(app=signed.app), base_url="http://test.invalid"
     ) as client:
         other = await client.get(
             events_path, headers={"Authorization": f"Bearer {token}"}
         )
-    if other.status_code == 200:
-        other_stages, _ = _stages(other.text)
-        assert other_stages == [None]
-    else:
-        assert other.status_code in {401, 403}
+    assert other.status_code == 200, other.text
+    other_stages, other_names = _stages(other.text)
+    assert other_stages == [None] and other_names == ["event: end"]
 
 
 @pytest.mark.asyncio
@@ -440,3 +438,14 @@ async def test_progress_stream_requires_a_signed_request(signed):
     ) as client:
         result = await client.get(signed.recovery() + "/events")
     assert result.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_progress_stream_over_the_per_user_cap_is_rate_limited(signed):
+    from goodshowroom_ai.progress import ProgressRegistry
+
+    signed.app.state.progress = ProgressRegistry(max_streams_per_user=0)
+    result = await signed.send("GET", signed.recovery() + "/events")
+    assert result.status_code == 429, result.text
+    assert result.json()["error"]["code"] == "rate_limited"
+    assert "event:" not in result.text

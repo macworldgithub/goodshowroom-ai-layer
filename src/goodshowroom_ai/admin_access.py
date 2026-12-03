@@ -1,5 +1,6 @@
 """Identity boundary for administrator access-management operations."""
 
+from contextvars import ContextVar
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -19,6 +20,25 @@ from goodshowroom_ai.own_access import OwnAccessService
 from goodshowroom_ai.storage.access_requests import AccessRequestRecord, scope_within
 from goodshowroom_ai.storage.identities import Grant, SourceReference
 from goodshowroom_ai.storage.models import utc_datetime
+
+
+# One HTTP request checks access in its route (for the rate limit) and again in
+# the service. The second check with the same signed request reuses the first
+# result once. It lives in the request's own task context, so it never crosses
+# requests. Every service still rechecks fresh before data is released or saved.
+_REQUEST_DECISION: ContextVar[tuple | None] = ContextVar(
+    "admin_request_decision", default=None
+)
+
+
+async def reuse_request_decision(owner, key, fresh):
+    held = _REQUEST_DECISION.get()
+    if held is not None and held[0] is owner and held[1] == key:
+        _REQUEST_DECISION.set(None)
+        return held[2]
+    result = await fresh()
+    _REQUEST_DECISION.set((owner, key, result))
+    return result
 
 
 class AccessPagePosition(Contract):
@@ -61,6 +81,15 @@ class AdminAccess:
     async def authorize(
         self, token, *, method, path, query=b"", body=b"", action="manage_access"
     ):
+        return await reuse_request_decision(
+            self,
+            (token, method, path, query, body, action),
+            lambda: self._authorize_fresh(
+                token, method=method, path=path, query=query, body=body, action=action
+            ),
+        )
+
+    async def _authorize_fresh(self, token, *, method, path, query, body, action):
         context = OwnAccessService._context(token)
         async with self._db.snapshot_transaction(context) as tx:
             claims = await self._verifier.verify(

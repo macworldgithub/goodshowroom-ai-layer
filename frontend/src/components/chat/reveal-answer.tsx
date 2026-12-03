@@ -33,9 +33,9 @@ export function RevealAnswer({ result, delayMs }: { result: TurnData; delayMs: n
   return (
     <div className="flex flex-col gap-2">
       <p className="sr-only">{result.response.answer}</p>
-      <p aria-hidden="true" data-testid="revealing" className="whitespace-pre-wrap text-base leading-7 text-[#18181B]">
+      <p aria-hidden="true" data-testid="revealing" className="whitespace-pre-wrap text-base leading-7 text-[var(--gsr-text)]">
         {words.slice(0, shown).join("")}
-        <span className="ml-0.5 inline-block h-4 w-2 animate-pulse rounded-sm bg-[#65A30D] align-middle" />
+        <span className="ml-0.5 inline-block h-4 w-2 animate-pulse rounded-sm bg-[var(--gsr-accent)] align-middle" />
       </p>
     </div>
   );

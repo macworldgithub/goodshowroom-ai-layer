@@ -266,6 +266,39 @@ class AppDatabase:
             if reader is not None:
                 reader._deactivate()
 
+    async def load_login_state(self, principal):
+        """Read only the caller's login, with the key-incident check, in one snapshot.
+
+        The identity check runs before and after every policy load. It needs the
+        login's generation and lease, not the whole policy, so this read is small.
+        """
+        from goodshowroom_ai.authorization import Principal
+
+        if not isinstance(principal, Principal):
+            raise AuthorizationDenied("Login read is not authorized.")
+        database = self.__require_database()
+        context = InternalAuthorizationContext(
+            actor_id=principal.user_id,
+            capabilities=frozenset({StorageCapability.READ_LOGINS}),
+        )
+        reader = None
+        try:
+            async with self.__client.start_session().bind() as session:
+                async with await session.start_transaction(
+                    read_concern=ReadConcern("snapshot")
+                ):
+                    reader = _AppWriteTransaction(database, session, context)
+                    login = await reader.get_login(principal.login_id)
+                    reader._verify_can_commit()
+                return login
+        except AuthorizationDenied:
+            raise
+        except Exception:
+            raise AppDatabaseUnavailable("Login is unavailable.") from None
+        finally:
+            if reader is not None:
+                reader._deactivate()
+
     async def initialize_indexes(self) -> None:
         """Create the TICKET-021 audit indexes; never drop or repair an index."""
         database = self.__require_database()

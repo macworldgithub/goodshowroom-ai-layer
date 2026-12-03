@@ -19,6 +19,13 @@ export const UNAVAILABLE: ApiError = { code: "source_unavailable", message: "The
 /** A write that may have reached the server but gave no readable answer. Its save state is unknown. */
 export const OUTCOME_UNKNOWN: ApiError = { code: "deadline_exceeded", message: "The request timed out. Check its status before retrying.", retryable: false, commit_state: "unknown" };
 export const INVALID: ApiError = { code: "invalid_request", message: "The request is invalid.", retryable: false, commit_state: null };
+/** Plain text for a failed read. Reads change nothing, so a timeout needs no status check. */
+export function loadErrorText(error: ApiError): string {
+  if (error.code === "deadline_exceeded") return "The server took too long to answer. Try again.";
+  if (error.code === "source_unavailable") return "The server could not be reached. Try again.";
+  if (error.code === "rate_limited") return "Too many requests in a short time. Wait a moment, then try again.";
+  return error.message;
+}
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 function errorOf(raw: string, status: number, fallback: ApiError): ApiError {

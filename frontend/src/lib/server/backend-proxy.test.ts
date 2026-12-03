@@ -341,6 +341,17 @@ describe("progress stream (TICKET-059)", () => {
     expect(await (await call(path, { headers: { cookie } })).text()).toBe(block("end", "{}"));
   });
 
+  it("stops the backend stream when the browser leaves", async () => {
+    const seen = backend(() => sse(block("stage", '{"stage":"received"}')));
+    const { cookie } = await login();
+    const browser = new AbortController();
+    await call(path, { headers: { cookie }, signal: browser.signal });
+    const forwarded = calls(seen)[0].init.signal as AbortSignal;
+    expect(forwarded.aborted).toBe(false);
+    browser.abort();
+    expect(forwarded.aborted).toBe(true);
+  });
+
   it("refuses a non-stream reply and needs a session", async () => {
     backend(() => Response.json({ schema_version: 1, data: {} }));
     const { cookie } = await login();
