@@ -2,10 +2,11 @@
 
 ## Workflow
 
-- Read relevant approved documents and `docs/DECISIONS.md` before changing code. Placeholders marked `Not Started` are not approved requirements.
-- Treat `Tickets.md` as the task register. Work on one approved ticket at a time. Check its dependencies and acceptance criteria first. Follow existing conventions and keep work within its scope.
+- Read the [vault guide](../knowledge-vault/AGENTS.md) before maintaining project knowledge.
+- Read relevant approved documents and `../knowledge-vault/wiki/specs/DECISIONS.md` before changing code. Placeholders marked `Not Started` are not approved requirements.
+- Use the [task register](../knowledge-vault/wiki/tickets/README.md) to find ticket pages. Work on one approved ticket at a time. Check its dependencies and acceptance criteria first. Follow existing conventions and keep work within its scope.
 - Complete the full authorized ticket before stopping: finish every acceptance criterion, required implementation, test and documentation update. Continue through partial changes, passing focused tests and intermediate milestones; do not stop merely because progress was made. Stop with unfinished work only when the user directs it, required authorization or information is missing, or a technical blocker prevents further progress. Complete independent authorized work first, then report the exact remaining work and blocker.
-- Update `Tickets.md` and `planning/PROGRESS.md` with verified facts. Mark a ticket Done only after its acceptance criteria are met and required review is complete. Wait for authorization before starting the next ticket.
+- Update the ticket page and [Project Progress](../knowledge-vault/wiki/planning/PROGRESS.md) with verified facts. Mark a ticket Done only after its acceptance criteria are met and required review is complete. Wait for authorization before starting the next ticket.
 - Draft one project document at a time in the agreed order. Present it for review and wait for explicit approval before starting the next document.
 - Obtain approval before deployment or destructive operations. After a push, verify that the intended commit is on the remote branch and report the commit ID and remaining local changes.
 
